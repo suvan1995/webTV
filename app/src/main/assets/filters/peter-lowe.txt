@@ -2,8 +2,8 @@
 #
 # For more information about this list, see: https://pgl.yoyo.org/adservers/
 # ----
-# last updated:   Mon, 02 Nov 2026 11:13:01 GMT
-# entries:        3563
+# last updated:   Thu, 26 Nov 2026 22:00:47 GMT
+# entries:        3566
 # format:         hosts (hosts -- in hosts file format)
 # credits:        Peter Lowe - pgl@yoyo.org - https://pgl.yoyo.org/ - https://twitter.com/pgl
 # this URL:       https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=1&mimetype=plaintext
@@ -77,6 +77,7 @@
 127.0.0.1 absorbingband.com
 127.0.0.1 abstractedauthority.com
 127.0.0.1 abtasty.com
+127.0.0.1 abu.usaday.biz
 127.0.0.1 ac.rnm.ca
 127.0.0.1 accountsdoor.com
 127.0.0.1 acebunny.com
@@ -95,6 +96,7 @@
 127.0.0.1 ad-balancer.net
 127.0.0.1 ad-cupid.com
 127.0.0.1 ad-delivery.net
+127.0.0.1 ad-maven.com
 127.0.0.1 ad-pay.de
 127.0.0.1 ad-rotator.com
 127.0.0.1 ad-score.com
@@ -343,6 +345,7 @@
 127.0.0.1 ads-impressions.com
 127.0.0.1 ads-monitor.xyz
 127.0.0.1 ads-twitter.com
+127.0.0.1 ads.365.mk
 127.0.0.1 ads.5ci.lt
 127.0.0.1 ads.73dpi.com
 127.0.0.1 ads.aavv.com
@@ -556,7 +559,6 @@
 127.0.0.1 ads.suomiautomaatti.com
 127.0.0.1 ads.supplyframe.com
 127.0.0.1 ads.syscdn.de
-127.0.0.1 ads.themovienation.com
 127.0.0.1 ads.thestar.com
 127.0.0.1 ads.thrillsaffiliates.com
 127.0.0.1 ads.tiktok.com
@@ -674,7 +676,6 @@
 127.0.0.1 adserver.o2.pl
 127.0.0.1 adserver.oddschecker.com
 127.0.0.1 adserver.omroepzeeland.nl
-127.0.0.1 adserver.otthonom.hu
 127.0.0.1 adserver.pampa.com.br
 127.0.0.1 adserver.piksel.mk
 127.0.0.1 adserver.pl
@@ -700,7 +701,6 @@
 127.0.0.1 adservingfront.com
 127.0.0.1 adservrs.com
 127.0.0.1 adservrs.com.edgekey.net
-127.0.0.1 adsfac.eu
 127.0.0.1 adsfac.net
 127.0.0.1 adshrink.it
 127.0.0.1 adside.com
@@ -861,6 +861,7 @@
 127.0.0.1 amazon-adsystem.com
 127.0.0.1 americash.com
 127.0.0.1 amidsttruly.com
+127.0.0.1 ampscamp.net
 127.0.0.1 amung.us
 127.0.0.1 analytics-fe.digital-cloud-prem.medallia.eu
 127.0.0.1 analytics-production.hapyak.com
@@ -961,7 +962,6 @@
 127.0.0.1 audience2media.com
 127.0.0.1 audienceinsights.com
 127.0.0.1 audio.ad
-127.0.0.1 audit.median.hu
 127.0.0.1 audit.webinform.hu
 127.0.0.1 augur.io
 127.0.0.1 auto-bannertausch.de
@@ -973,6 +973,7 @@
 127.0.0.1 awin1.com
 127.0.0.1 awstrack.me
 127.0.0.1 awzbijw.com
+127.0.0.1 axcii.com
 127.0.0.1 axonix.com
 127.0.0.1 ay.delivery
 127.0.0.1 ayads.co
@@ -1059,6 +1060,7 @@
 127.0.0.1 benefits.sovendus.com
 127.0.0.1 benfly.net
 127.0.0.1 berp.com
+127.0.0.1 berrytots.com
 127.0.0.1 bespoke.iln8.net
 127.0.0.1 bestboundary.com
 127.0.0.1 bestbuy.7tiv.net
@@ -1102,7 +1104,6 @@
 127.0.0.1 blueconic.net
 127.0.0.1 bluekai.com
 127.0.0.1 bluelithium.com
-127.0.0.1 bluenest.net
 127.0.0.1 bluewhaleweb.com
 127.0.0.1 blushingbeast.com
 127.0.0.1 blushingbread.com
@@ -1165,6 +1166,7 @@
 127.0.0.1 calypsocapsule.com
 127.0.0.1 campaign.bharatmatrimony.com
 127.0.0.1 caniamedia.com
+127.0.0.1 capablepotato.com
 127.0.0.1 capitalopera.com
 127.0.0.1 capriciouscorn.com
 127.0.0.1 captainbicycle.com
@@ -1235,7 +1237,6 @@
 127.0.0.1 cl0udh0st1ng.com
 127.0.0.1 clck.ru
 127.0.0.1 clevernt.com
-127.0.0.1 click-1.pl
 127.0.0.1 click-v4.expclknb.com
 127.0.0.1 click.airmalta-mail.com
 127.0.0.1 click.aliexpress.com
@@ -1277,8 +1278,8 @@
 127.0.0.1 click.uber.com
 127.0.0.1 click.v.visionlab.es
 127.0.0.1 click2freemoney.com
-127.0.0.1 click4.pro
 127.0.0.1 clickadddilla.com
+127.0.0.1 clickadu.io
 127.0.0.1 clickadz.com
 127.0.0.1 clickagents.com
 127.0.0.1 clickbank.com
@@ -1332,6 +1333,7 @@
 127.0.0.1 cnt1.pocitadlo.cz
 127.0.0.1 cnvlink.com
 127.0.0.1 cny.yoyo.org
+127.0.0.1 coalmerchants.com
 127.0.0.1 code.etracker.com
 127.0.0.1 codeadnetwork.com
 127.0.0.1 cognitiv.ai
@@ -1398,6 +1400,7 @@
 127.0.0.1 counter.yadro.ru
 127.0.0.1 counting.kmindex.ru
 127.0.0.1 coupling-media.de
+127.0.0.1 cowbelltime.com
 127.0.0.1 coxmt.com
 127.0.0.1 cozyhillside.com
 127.0.0.1 cpalead.com
@@ -1458,6 +1461,7 @@
 127.0.0.1 damdoor.com
 127.0.0.1 dapper.net
 127.0.0.1 darngavel.com
+127.0.0.1 dash.kryon.one
 127.0.0.1 data.hailuo.ai
 127.0.0.1 datapickles.com
 127.0.0.1 datenow.link
@@ -1521,7 +1525,6 @@
 127.0.0.1 dpbolvw.net
 127.0.0.1 dpu.samsungelectronics.com
 127.0.0.1 dq95d35.com
-127.0.0.1 dragonbats.com
 127.0.0.1 drumcash.com
 127.0.0.1 dsp.colpirio.com
 127.0.0.1 dsp.io
@@ -1578,7 +1581,6 @@
 127.0.0.1 engage.windows.com
 127.0.0.1 engagebdr.com
 127.0.0.1 engageya.com
-127.0.0.1 engine.espace.netavenir.com
 127.0.0.1 engineertrick.com
 127.0.0.1 enginenetwork.com
 127.0.0.1 enormousearth.com
@@ -1669,6 +1671,7 @@
 127.0.0.1 feelwarmth.com
 127.0.0.1 femalecook.com
 127.0.0.1 fenxi.com
+127.0.0.1 fhvfd.com
 127.0.0.1 figsprotein.com
 127.0.0.1 figurehunter.net
 127.0.0.1 fillthemap.com
@@ -1719,7 +1722,6 @@
 127.0.0.1 freewheel.com
 127.0.0.1 freewheel.tv
 127.0.0.1 freezingbuilding.com
-127.0.0.1 frequentflesh.com
 127.0.0.1 freshrelevance.com
 127.0.0.1 fronttoad.com
 127.0.0.1 frtyj.com
@@ -1779,7 +1781,6 @@
 127.0.0.1 go.xlirdr.com
 127.0.0.1 go2affise.com
 127.0.0.1 go2cloud.org
-127.0.0.1 godseedband.com
 127.0.0.1 goingplatinum.com
 127.0.0.1 goldstats.com
 127.0.0.1 gondolagnome.com
@@ -1819,7 +1820,6 @@
 127.0.0.1 hamsterspot.com
 127.0.0.1 handsomehose.com
 127.0.0.1 handyfireman.com
-127.0.0.1 handyincrease.com
 127.0.0.1 haplesshydrant.com
 127.0.0.1 harrenmedia.com
 127.0.0.1 harrenmedianetwork.com
@@ -1869,6 +1869,7 @@
 127.0.0.1 hostedads.realitykings.com
 127.0.0.1 hotjar.com
 127.0.0.1 hotlog.ru
+127.0.0.1 hotrank.com.tw
 127.0.0.1 hoverowl.com
 127.0.0.1 hs-analytics.net
 127.0.0.1 hs-banner.com
@@ -1896,6 +1897,7 @@
 127.0.0.1 iadnet.com
 127.0.0.1 ibillboard.com
 127.0.0.1 icptrack.com
+127.0.0.1 icywinter.com
 127.0.0.1 id5-sync.com
 127.0.0.1 idealadvertising.net
 127.0.0.1 idevaffiliate.com
@@ -2161,7 +2163,6 @@
 127.0.0.1 mail-ads.google.com
 127.0.0.1 maliva-mcs.byteoversea.com
 127.0.0.1 maltiverse.lt.acemlnc.com
-127.0.0.1 manageadv.cblogs.eu
 127.0.0.1 mantisadnetwork.com
 127.0.0.1 mapcommand.com
 127.0.0.1 marinsm.com
@@ -2288,7 +2289,6 @@
 127.0.0.1 monkeyapes.com
 127.0.0.1 monsterpops.com
 127.0.0.1 mookie1.com
-127.0.0.1 moonwager.com
 127.0.0.1 mopub.com
 127.0.0.1 morefolks.com
 127.0.0.1 motionlessmeeting.com
@@ -2335,6 +2335,7 @@
 127.0.0.1 nappyattack.com
 127.0.0.1 nappyneck.com
 127.0.0.1 nastydollars.com
+127.0.0.1 native123.com
 127.0.0.1 nativeroll.tv
 127.0.0.1 navegg.com
 127.0.0.1 navigator.io
@@ -2551,6 +2552,7 @@
 127.0.0.1 plausibleio.workers.dev
 127.0.0.1 play4traffic.com
 127.0.0.1 playhaven.com
+127.0.0.1 playwarren.com
 127.0.0.1 pleasantpump.com
 127.0.0.1 plista.com
 127.0.0.1 plotrabbit.com
@@ -2679,6 +2681,7 @@
 127.0.0.1 quirkysugar.com
 127.0.0.1 quisma.com
 127.0.0.1 quizzicalzephyr.com
+127.0.0.1 r.brandreward.com
 127.0.0.1 r.drinksdirect.net
 127.0.0.1 r.logrocket.io
 127.0.0.1 r.marketing.dubaisothebys.com
@@ -2805,7 +2808,6 @@
 127.0.0.1 rtbadzesto.com
 127.0.0.1 rtbflairads.com
 127.0.0.1 rtbplatform.net
-127.0.0.1 rtbpop.com
 127.0.0.1 rtmark.net
 127.0.0.1 rtxplatform.com
 127.0.0.1 ru4.com
@@ -2818,6 +2820,7 @@
 127.0.0.1 rundsp.com
 127.0.0.1 ruralrobin.com
 127.0.0.1 s.adroll.com
+127.0.0.1 s.appreports.net
 127.0.0.1 s.click.aliexpress.com
 127.0.0.1 s.dmmew.com
 127.0.0.1 s.uuidksinc.net
@@ -2898,7 +2901,6 @@
 127.0.0.1 shockinggrass.com
 127.0.0.1 shoppingads.com
 127.0.0.1 showads.pubmatic.com
-127.0.0.1 shredform.com
 127.0.0.1 shrillspoon.com
 127.0.0.1 shxtrk.com
 127.0.0.1 sicksmash.com
@@ -2971,6 +2973,7 @@
 127.0.0.1 sparklingshelf.com
 127.0.0.1 sparkstudios.com
 127.0.0.1 speakol.com
+127.0.0.1 speciesjewelry.com
 127.0.0.1 specificmedia.co.uk
 127.0.0.1 specificpop.com
 127.0.0.1 speedomizer.com
@@ -2987,6 +2990,7 @@
 127.0.0.1 sponsorpro.de
 127.0.0.1 spookysleet.com
 127.0.0.1 spoonballoon.com
+127.0.0.1 sportswidows.com
 127.0.0.1 spotlessstamp.com
 127.0.0.1 spotscenered.info
 127.0.0.1 spotx.tv
@@ -2998,6 +3002,7 @@
 127.0.0.1 spyrep.com
 127.0.0.1 spywarelabs.com
 127.0.0.1 spywords.com
+127.0.0.1 srv.sayyac.com
 127.0.0.1 srvmath.com
 127.0.0.1 srvtrck.com
 127.0.0.1 srwww1.com
@@ -3112,7 +3117,6 @@
 127.0.0.1 t.marketing.goindigo.in
 127.0.0.1 t.mmtrkr.com
 127.0.0.1 t.nc0.co
-127.0.0.1 t.news.browns-restaurants.co.uk
 127.0.0.1 t.notif-colissimo-laposte.info
 127.0.0.1 t.pie.org
 127.0.0.1 t.podcast.co
@@ -3172,7 +3176,6 @@
 127.0.0.1 terriblethumb.com
 127.0.0.1 text-link-ads.com
 127.0.0.1 textad.sexsearch.com
-127.0.0.1 textads.biz
 127.0.0.1 textlinks.com
 127.0.0.1 tfag.de
 127.0.0.1 the-ozone-project.com
@@ -3200,6 +3203,7 @@
 127.0.0.1 tics.techdirt.com
 127.0.0.1 tidaltv.com
 127.0.0.1 tidysprite.com
+127.0.0.1 timeprince.com
 127.0.0.1 tinybar.com
 127.0.0.1 tinybluewhale.com
 127.0.0.1 tinytendency.com
@@ -3218,6 +3222,7 @@
 127.0.0.1 top100.mafia.ru
 127.0.0.1 top123.ro
 127.0.0.1 top20free.com
+127.0.0.1 topicspin.com
 127.0.0.1 toplist.cz
 127.0.0.1 toplist.pornhost.com
 127.0.0.1 toplista.mw.hu
@@ -3228,7 +3233,6 @@
 127.0.0.1 totemcash.com
 127.0.0.1 touchclarity.com
 127.0.0.1 tour.brazzers.com
-127.0.0.1 tr.api.fanbyte.com
 127.0.0.1 tr.p.360.cn
 127.0.0.1 tracecontent.com
 127.0.0.1 track-eu.customer.io
@@ -3486,7 +3490,6 @@
 127.0.0.1 widget.privy.com
 127.0.0.1 widgets.teads-xo.com
 127.0.0.1 wikia-ads.wikia.com
-127.0.0.1 wikiquotations.com
 127.0.0.1 win.iqm.com
 127.0.0.1 window.nixnet.cz
 127.0.0.1 wintricksbanner.googlepages.com

@@ -9,6 +9,10 @@
     '[role=option],[role=checkbox],[role=switch],[role=radio],[onclick],' +
     '[contenteditable=""],[contenteditable=true],label[for]';
   var POINTER_TAGS = 'div,span,li,img,svg,p,h1,h2,h3,h4,figure,section,article';
+  // Close / dismiss controls of site pop-ups (often plain icons without a pointer cursor)
+  var CLOSE_SEL = '[aria-label*="close" i],[aria-label*="dismiss" i],[title*="close" i],[data-dismiss],' +
+    '[data-testid*="close" i],[data-test*="close" i],[class*="close" i],[id*="close" i]';
+  var CLOSE_TEXT = /^(×|✕|✖|╳|x|close|close dialog|no,? thanks?|not now|maybe later|later|dismiss|skip|cancel|got it|ok|okay|continue|i understand|continue (in|on|with)( the)? (browser|web|website|mobile web|site)|stay on (the )?(web|website|site|mobile web)|use (the )?(web|website|browser)( version)?|not interested)$/i;
 
   // Focus ring (an overlay, so we never touch the site's own classes/styles)
   var ring = document.createElement('div');
@@ -54,6 +58,118 @@
     return false;
   }
 
+  // ----- site pop-ups (sign-in prompts, "open in app", newsletter boxes, consent walls) -----
+  function shown(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    var cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05;
+  }
+  function area(el) { var r = el.getBoundingClientRect(); return Math.max(0, r.width) * Math.max(0, r.height); }
+  function fixedRoot(n) {
+    var top = null, d = 0;
+    while (n && n.nodeType === 1 && n !== document.documentElement && n !== document.body && d < 40) {
+      var p = getComputedStyle(n).position;
+      if (p === 'fixed') top = n;
+      n = n.parentElement; d++;
+    }
+    return top;
+  }
+  /** The site pop-up currently on top of the page, or null. */
+  function overlay() {
+    if (fsEl()) return null;
+    var v = vp(), all = v.w * v.h, i, el;
+    var dlg = document.querySelectorAll('dialog[open],[aria-modal="true"],[role="dialog"],[role="alertdialog"]');
+    var best = null;
+    for (i = 0; i < dlg.length; i++) {
+      el = dlg[i];
+      if (!shown(el) || area(el) < all * 0.04) continue;
+      if (el.querySelectorAll(SEL).length === 0 && !el.querySelector(CLOSE_SEL)) continue;
+      if (!best || el.contains(best)) best = el;
+    }
+    if (best) return best;
+    // A fixed box above the middle of the screen that hides the page behind it
+    var pts = [[0.5, 0.5], [0.5, 0.35], [0.5, 0.65]];
+    for (i = 0; i < pts.length; i++) {
+      var hit = document.elementFromPoint(v.w * pts[i][0], v.h * pts[i][1]);
+      if (!hit || hit === ring) continue;
+      var root = fixedRoot(hit);
+      if (!root || root === ring || area(root) < all * 0.08) continue;
+      var z = parseInt(getComputedStyle(root).zIndex, 10);
+      if (isNaN(z) || z < 1) continue;
+      // An app shell that holds most of the page isn't a pop-up
+      var inside = root.querySelectorAll(SEL).length, total = document.querySelectorAll(SEL).length;
+      if (inside === 0 || inside > total * 0.5) continue;
+      var rcs = getComputedStyle(root);
+      if (/(auto|scroll)/.test(rcs.overflowY) && root.scrollHeight > root.clientHeight + 50) continue; // scrolling app shell
+      return root;
+    }
+    return null;
+  }
+  function closeControl(root) {
+    var c = root.querySelectorAll(CLOSE_SEL + ',button,a,[role=button],span,div,svg'), i, el, txt, best = null;
+    for (i = 0; i < c.length; i++) {
+      el = c[i];
+      if (!shown(el)) continue;
+      if (el.matches(CLOSE_SEL)) {
+        if (el.matches('[class*="close" i],[id*="close" i]') && el.children.length > 6) continue; // a container, not a button
+        return el;
+      }
+      txt = (el.innerText || el.getAttribute('aria-label') || '').trim();
+      if (txt.length <= 40 && CLOSE_TEXT.test(txt) && (el.children.length === 0 || /^(BUTTON|A)$/.test(el.tagName) || el.getAttribute('role') === 'button')) {
+        if (!best) best = el;
+      }
+    }
+    return best;
+  }
+  function unlockScroll() {
+    [document.documentElement, document.body].forEach(function (e) {
+      if (!e) return;
+      var cs = getComputedStyle(e);
+      if (cs.overflow === 'hidden' || cs.overflowY === 'hidden') e.style.setProperty('overflow', 'auto', 'important');
+      if (e === document.body && cs.position === 'fixed') e.style.setProperty('position', 'static', 'important');
+    });
+  }
+  /** Back key: close the pop-up on top (its close button, then Escape, then hide it). 1 if one was open. */
+  function closeOverlay() {
+    var o = overlay();
+    if (!o) return 0;
+    var btn = closeControl(o);
+    if (btn) {
+      var r = btn.getBoundingClientRect();
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (t) {
+        try { btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, view: window })); } catch (e) {}
+      });
+      try { btn.click(); } catch (e) {}
+    } else {
+      var esc = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+      [document.activeElement || document.body, document, window].forEach(function (t) {
+        try { t.dispatchEvent(new KeyboardEvent('keydown', esc)); t.dispatchEvent(new KeyboardEvent('keyup', esc)); } catch (e) {}
+      });
+    }
+    // Whatever the site did, make sure the box and its dark backdrop are gone shortly after.
+    setTimeout(function () {
+      if (document.contains(o) && shown(o)) {
+        o.style.setProperty('display', 'none', 'important');
+        if (o.tagName === 'DIALOG' && o.open) { try { o.close(); } catch (e) {} }
+      }
+      var v = vp(), all = v.w * v.h, fx = document.querySelectorAll('body *'), n = 0;
+      for (var i = 0; i < fx.length && n < 3000; i++, n++) {
+        var e = fx[i];
+        if (e.children.length > 2) continue;
+        var cs = getComputedStyle(e);
+        if (cs.position !== 'fixed' || area(e) < all * 0.7) continue;
+        if (e.querySelector(SEL)) continue;
+        if (/rgba\(.*,\s*0?\.\d+\)|rgb\(0, 0, 0\)/.test(cs.backgroundColor) || parseFloat(cs.opacity) < 1) e.style.setProperty('display', 'none', 'important');
+      }
+      unlockScroll();
+      if (cur && !document.contains(cur)) clearFocus();
+    }, 350);
+    if (cur && o.contains(cur)) clearFocus();
+    return 1;
+  }
+
   function collect(v) {
     var out = [], seen = new Set(), i;
     function push(el, ptr) {
@@ -65,9 +181,13 @@
       seen.add(el);
       out.push({ el: el, r: r, ptr: ptr, s: 0 });
     }
-    var root = fsEl() || document;
+    var root = fsEl() || overlay() || document;
     var els = root.querySelectorAll(SEL);
     for (i = 0; i < els.length; i++) if (!(root !== document && els[i].tagName === 'VIDEO')) push(els[i], false);
+    if (root !== document) {
+      var cl = root.querySelectorAll(CLOSE_SEL);
+      for (i = 0; i < cl.length; i++) if (cl[i].children.length <= 6) push(cl[i], false);
+    }
     var pe = root.querySelectorAll(POINTER_TAGS);
     if (pe.length < 8000) for (i = 0; i < pe.length; i++) push(pe[i], true);
     return out;
@@ -243,6 +363,8 @@
     mountRing();
     if (cur && !document.contains(cur)) cur = null;
     var v = vp();
+    var ov = overlay();
+    if (cur && ov && !ov.contains(cur)) cur = null;
     var from = cur ? cur.getBoundingClientRect() : null;
     if (from && (from.width < 1 || from.height < 1)) { cur = null; from = null; }
     var list = collect(v), scored = [], i, c, s;
@@ -258,6 +380,7 @@
       if (usable(scored[i], v)) { pick = scored[i]; break; }
     }
     if (pick) { focusEl(pick.el); return; }
+    if (ov) return; // don't scroll the page hidden behind a pop-up
     if (allowScroll && scrollDir(dir)) setTimeout(function () { move(dir, false); }, 160);
   }
 
@@ -387,6 +510,9 @@
 
   window.__tv = {
     nav: function (d) { wake(); move(d, !fsEl()); },
+    closeOverlay: closeOverlay,
+    hasOverlay: function () { return overlay() ? 1 : 0; },
+    current: function () { return cur; },
     fsControls: fsControls,
     /** "1" while any video on the page is actually playing (keeps the TV screen awake). */
     playing: function () {

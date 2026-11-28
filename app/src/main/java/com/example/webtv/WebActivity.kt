@@ -353,9 +353,16 @@ class WebActivity : Activity() {
         when {
             customView != null && videoControls != 0 -> exitVideoControls()
             customView != null -> chrome.onHideCustomView()
-            p != null -> if (p.canGoBack()) p.goBack() else closePopup()
-            web.canGoBack() && !errorShown -> web.goBack()
-            else -> showMenu()
+            // A site pop-up (sign-in prompt, "open in app"...) is closed first; otherwise go back.
+            else -> active.evaluateJavascript("window.__tv&&__tv.closeOverlay?__tv.closeOverlay():0") { r ->
+                if (r?.trim('"') == "1") return@evaluateJavascript
+                val p2 = popup
+                when {
+                    p2 != null -> if (p2.canGoBack()) p2.goBack() else closePopup()
+                    web.canGoBack() && !errorShown -> web.goBack()
+                    else -> showMenu()
+                }
+            }
         }
     }
 
@@ -577,6 +584,7 @@ class WebActivity : Activity() {
             "Shields for $site: " + if (siteAllowed) "DOWN (ads allowed)" else "UP",
             "Ad & tracker blocking (all sites): " + if (on) "ON" else "OFF",
             "Hide cookie consent pop-ups: " + if (AdBlocker.cookieNotices(this)) "ON" else "OFF",
+            "Hide site pop-ups (sign-in prompts, app banners, newsletters): " + if (AdBlocker.annoyances(this)) "ON" else "OFF",
             "Save passwords: " + if (LoginStore.isEnabled(this)) "ON" else "OFF",
             "Update filter lists now ($updated)"
         )
@@ -592,8 +600,12 @@ class WebActivity : Activity() {
                         AdBlocker.setCookieNotices(this, !AdBlocker.cookieNotices(this))
                         toast(getString(R.string.applies_after_reload))
                     }
-                    3 -> LoginStore.setEnabled(this, !LoginStore.isEnabled(this))
-                    4 -> {
+                    3 -> {
+                        AdBlocker.setAnnoyances(this, !AdBlocker.annoyances(this))
+                        toast(getString(R.string.applies_after_reload))
+                    }
+                    4 -> LoginStore.setEnabled(this, !LoginStore.isEnabled(this))
+                    5 -> {
                         toast(getString(R.string.updating_lists))
                         AdBlocker.update(applicationContext) { ok, fail ->
                             runOnUiThread {

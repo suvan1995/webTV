@@ -31,7 +31,8 @@ object AdBlocker {
     private const val PREFS = "shields"
     private const val UPDATE_EVERY_MS = 3L * 24 * 60 * 60 * 1000
 
-    class FilterList(val file: String, val title: String, val urls: List<String>, val optional: Boolean = false)
+    /** [group]: null = always on, "cookies" / "annoy" = user-switchable groups. */
+    class FilterList(val file: String, val title: String, val urls: List<String>, val group: String? = null)
 
     private const val UBO = "https://ublockorigin.github.io/uAssets/filters/"
     private const val UBO_RAW = "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/"
@@ -52,7 +53,14 @@ object AdBlocker {
             "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/thirdparties/pgl.yoyo.org/as/serverlist")),
         FilterList("brave-specific.txt", "Brave specific", listOf(BRAVE + "brave-specific.txt")),
         FilterList("brave-firstparty.txt", "Brave first-party", listOf(BRAVE + "brave-firstparty.txt")),
-        FilterList("ublock-cookies.txt", "Cookie notices", listOf(UBO + "annoyances-cookies.txt", UBO_RAW + "annoyances-cookies.txt"), optional = true)
+        FilterList("ublock-cookies.txt", "Cookie notices", listOf(UBO + "annoyances-cookies.txt", UBO_RAW + "annoyances-cookies.txt"), group = "cookies"),
+        FilterList("ublock-annoyances.txt", "uBlock annoyances", listOf(UBO + "annoyances-others.txt", UBO_RAW + "annoyances-others.txt"), group = "annoy"),
+        FilterList("easylist-annoyances.txt", "EasyList other annoyances", listOf("https://easylist.to/easylist/easylist-annoyances.txt",
+            "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/thirdparties/easylist/easylist-annoyances.txt"), group = "annoy"),
+        FilterList("easylist-newsletters.txt", "EasyList newsletters", listOf("https://easylist.to/easylist/easylist-newsletters.txt",
+            "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/thirdparties/easylist/easylist-newsletters.txt"), group = "annoy"),
+        FilterList("easylist-notifications.txt", "EasyList notifications", listOf("https://easylist.to/easylist/easylist-notifications.txt",
+            "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/thirdparties/easylist/easylist-notifications.txt"), group = "annoy")
     )
     private val PSL = FilterList("public_suffix_list.dat", "Public suffixes", listOf(
         "https://publicsuffix.org/list/public_suffix_list.dat",
@@ -78,6 +86,9 @@ object AdBlocker {
     fun setEnabled(c: Context, on: Boolean) { p(c).edit().putBoolean("on", on).apply(); pageFlagCache.clear() }
     fun cookieNotices(c: Context) = p(c).getBoolean("cookies", true)
     fun setCookieNotices(c: Context, on: Boolean) { p(c).edit().putBoolean("cookies", on).apply(); rebuild(c) }
+    /** Site pop-ups: sign-in nags, "open in app" banners, newsletter and notification prompts. */
+    fun annoyances(c: Context) = p(c).getBoolean("annoy", true)
+    fun setAnnoyances(c: Context, on: Boolean) { p(c).edit().putBoolean("annoy", on).apply(); rebuild(c) }
     fun totalBlocked(c: Context) = p(c).getLong("total", 0)
     fun lastUpdate(c: Context) = p(c).getLong("updated", 0)
 
@@ -122,7 +133,9 @@ object AdBlocker {
             try {
                 val t0 = SystemClock.elapsedRealtime()
                 val psl = open(c, PSL.file).use { PublicSuffix(it) }
-                val lists = LISTS.filter { !it.optional || cookieNotices(c) }
+                val lists = LISTS.filter {
+                    when (it.group) { "cookies" -> cookieNotices(c); "annoy" -> annoyances(c); else -> true }
+                }
                 val e = FilterEngine.build(psl) { lists.map { open(c, it.file) } }
                 engine = e
                 pageFlagCache.clear()
