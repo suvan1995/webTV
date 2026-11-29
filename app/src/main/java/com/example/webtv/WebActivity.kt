@@ -61,6 +61,10 @@ class WebActivity : Activity() {
         const val CURSOR = 1
         const val NATIVE = 2
 
+        /** A Samsung smart-TV browser, so sites with a TV interface (e.g. YouTube) serve it. */
+        const val TV_UA = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "85.0.4183.93/6.5 TV Safari/537.36"
+
         /** Click-tracking parameters Brave strips from links ("query filtering"). */
         private val TRACKING_PARAMS = setOf(
             "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "mc_eid", "yclid", "_openstat",
@@ -229,11 +233,17 @@ class WebActivity : Activity() {
             val s = uri.scheme
             if (s != "http" && s != "https") return true
             if (request.isForMainFrame && request.method == "GET") {
-                val clean = stripTracking(uri)
-                if (clean != null) { applyUa(view, clean); view.loadUrl(clean); return true }
-                if (applyUa(view, uri.toString())) { view.loadUrl(uri.toString()); return true }
+                val fixed = cleanNavigation(uri.toString())
+                if (fixed != uri.toString()) { load(view, fixed); return true }
+                if (applyUa(view, fixed)) { load(view, fixed); return true }
             }
             return false
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+            handler.cancel()
+            if (httpsFallback(view, error.url)) return
+            Log.w("WebTV", "SSL error ${error.primaryError} for ${error.url}")
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -267,6 +277,7 @@ class WebActivity : Activity() {
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) Log.w("WebTV", "page error ${error.errorCode} ${error.description} for ${request.url}")
+            if (request.isForMainFrame && httpsFallback(view, request.url.toString())) return
             if (request.isForMainFrame && view === web) {
                 errorShown = true
                 val html = "<html><body style='background:#0f1014;color:#fff;font-family:sans-serif;" +
@@ -354,7 +365,9 @@ class WebActivity : Activity() {
             customView != null && videoControls != 0 -> exitVideoControls()
             customView != null -> chrome.onHideCustomView()
             // A site pop-up (sign-in prompt, "open in app"...) is closed first; otherwise go back.
-            else -> active.evaluateJavascript("window.__tv&&__tv.closeOverlay?__tv.closeOverlay():0") { r ->
+            else -> active.evaluateJavascript(
+                if (Prefs.isTvSite(this, active.url)) "window.__tv&&__tv.back?__tv.back():0"
+                else "window.__tv&&__tv.closeOverlay?__tv.closeOverlay():0") { r ->
                 if (r?.trim('"') == "1") return@evaluateJavascript
                 val p2 = popup
                 when {
@@ -420,7 +433,7 @@ class WebActivity : Activity() {
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(w, true)
+            setAcceptThirdPartyCookies(w, !AdBlocker.blockCrossSiteCookies(this@WebActivity))
         }
         w.addJavascriptInterface(Bridge(), "AndroidTV")
         w.addJavascriptInterface(AdBlocker.Bridge(applicationContext) { if (w === web) topUrl else popupUrl }, "__wtvAdb")
@@ -580,42 +593,49 @@ class WebActivity : Activity() {
         val updated = AdBlocker.lastUpdate(this).let {
             if (it == 0L) "built-in lists" else "updated " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))
         }
-        val items = arrayOf(
-            "Shields for $site: " + if (siteAllowed) "DOWN (ads allowed)" else "UP",
-            "Ad & tracker blocking (all sites): " + if (on) "ON" else "OFF",
-            "Hide cookie consent pop-ups: " + if (AdBlocker.cookieNotices(this)) "ON" else "OFF",
-            "Hide site pop-ups (sign-in prompts, app banners, newsletters): " + if (AdBlocker.annoyances(this)) "ON" else "OFF",
-            "Save passwords: " + if (LoginStore.isEnabled(this)) "ON" else "OFF",
-            "Update filter lists now ($updated)"
+        fun onOff(b: Boolean) = if (b) "ON" else "OFF"
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Shields for $site: " + (if (siteAllowed) "DOWN (everything allowed)" else "UP") to {
+                AdBlocker.setSiteAllowed(this, url, !siteAllowed); reloadPage()
+            },
+            "Block ads & trackers (all sites): " + onOff(on) to { AdBlocker.setEnabled(this, !on); reloadPage() },
+            "Block fingerprinting: " + onOff(AdBlocker.fingerprinting(this)) to {
+                AdBlocker.setFingerprinting(this, !AdBlocker.fingerprinting(this)); reloadPage()
+            },
+            "Upgrade connections to HTTPS: " + onOff(AdBlocker.httpsUpgrade(this)) to {
+                AdBlocker.setHttpsUpgrade(this, !AdBlocker.httpsUpgrade(this))
+            },
+            "Block cross-site cookies: " + onOff(AdBlocker.blockCrossSiteCookies(this)) + "  (may sign you out of some sites)" to {
+                val b = !AdBlocker.blockCrossSiteCookies(this)
+                AdBlocker.setBlockCrossSiteCookies(this, b)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(web, !b)
+                popup?.let { CookieManager.getInstance().setAcceptThirdPartyCookies(it, !b) }
+                reloadPage()
+            },
+            "Hide cookie consent pop-ups: " + onOff(AdBlocker.cookieNotices(this)) to {
+                AdBlocker.setCookieNotices(this, !AdBlocker.cookieNotices(this))
+                toast(getString(R.string.applies_after_reload))
+            },
+            "Hide site pop-ups (sign-in prompts, app banners, newsletters): " + onOff(AdBlocker.annoyances(this)) to {
+                AdBlocker.setAnnoyances(this, !AdBlocker.annoyances(this))
+                toast(getString(R.string.applies_after_reload))
+            },
+            "Save passwords: " + onOff(LoginStore.isEnabled(this)) to { LoginStore.setEnabled(this, !LoginStore.isEnabled(this)) },
+            "Update filter lists now ($updated)" to {
+                toast(getString(R.string.updating_lists))
+                AdBlocker.update(applicationContext) { ok, fail ->
+                    runOnUiThread {
+                        toast(if (ok > 0) getString(R.string.lists_updated, ok) + if (fail > 0) " ($fail failed)" else ""
+                              else getString(R.string.lists_update_failed))
+                    }
+                }
+            }
         )
         AdBlocker.flushTotal(this)
         AlertDialog.Builder(this)
             .setTitle("Shields — ${AdBlocker.pageBlocked.get()} blocked on this page, " +
                 "${AdBlocker.totalBlocked(this)} in total")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> { AdBlocker.setSiteAllowed(this, url, !siteAllowed); reloadPage() }
-                    1 -> { AdBlocker.setEnabled(this, !on); reloadPage() }
-                    2 -> {
-                        AdBlocker.setCookieNotices(this, !AdBlocker.cookieNotices(this))
-                        toast(getString(R.string.applies_after_reload))
-                    }
-                    3 -> {
-                        AdBlocker.setAnnoyances(this, !AdBlocker.annoyances(this))
-                        toast(getString(R.string.applies_after_reload))
-                    }
-                    4 -> LoginStore.setEnabled(this, !LoginStore.isEnabled(this))
-                    5 -> {
-                        toast(getString(R.string.updating_lists))
-                        AdBlocker.update(applicationContext) { ok, fail ->
-                            runOnUiThread {
-                                toast(if (ok > 0) getString(R.string.lists_updated, ok) + if (fail > 0) " ($fail failed)" else ""
-                                      else getString(R.string.lists_update_failed))
-                            }
-                        }
-                    }
-                }
-            }
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .setPositiveButton("Close", null)
             .show()
     }
@@ -850,7 +870,11 @@ class WebActivity : Activity() {
     /** Uses the desktop or TV/phone version of a site as chosen. Returns true when it changed. */
     private fun applyUa(view: WebView, url: String?): Boolean {
         if (desktopUa.isEmpty()) return false
-        val want = if (Prefs.isDesktop(this, url)) desktopUa else mobileUa
+        val want = when {
+            Prefs.isTvSite(this, url) -> TV_UA
+            Prefs.isDesktop(this, url) -> desktopUa
+            else -> mobileUa
+        }
         if (view.settings.userAgentString == want) return false
         view.settings.userAgentString = want
         return true
@@ -860,9 +884,125 @@ class WebActivity : Activity() {
     private fun openSite(home: String?, resume: Boolean) {
         closePopup()
         if (home == null) { web.loadUrl("about:blank"); return }
-        val start = if (resume) Prefs.lastPage(this, home)?.takeIf { Prefs.sameSite(it, home) } ?: home else home
+        var start = if (resume) Prefs.lastPage(this, home)?.takeIf { Prefs.sameSite(it, home) } ?: home else home
+        if (Prefs.isTvSite(this, start)) tvStartPage(start)?.let { if (!start.contains("/tv")) start = it }
+        start = cleanNavigation(start)
         applyUa(web, start)
-        web.loadUrl(start)
+        load(web, start)
+    }
+
+    /** Loads with the Global Privacy Control header ("don't sell or share my data"), like Brave. */
+    private fun load(view: WebView, url: String) {
+        if (AdBlocker.isEnabled(this) && url.startsWith("http")) view.loadUrl(url, mapOf("Sec-GPC" to "1"))
+        else view.loadUrl(url)
+    }
+
+    // ---------- Brave-style navigation protections ----------
+
+    private val httpOnlyHosts = HashSet<String>()
+    private val upgradedHosts = HashSet<String>()
+
+    /** Tracking-link skipping, AMP removal and HTTPS upgrade for a page about to open. */
+    private fun cleanNavigation(url: String): String {
+        if (!AdBlocker.isEnabled(this) || AdBlocker.isSiteAllowed(this, url)) return url
+        var u = url
+        for (i in 0 until 3) { val d = debounce(u) ?: break; u = d }
+        u = deAmpUrl(u) ?: u
+        stripTracking(Uri.parse(u))?.let { u = it }
+        if (AdBlocker.httpsUpgrade(this) && u.startsWith("http://")) {
+            val host = Uri.parse(u).host?.lowercase() ?: ""
+            val local = host.isEmpty() || host == "localhost" || !host.contains('.') || host.endsWith(".local") ||
+                Regex("^\\d+\\.\\d+\\.\\d+\\.\\d+$").matches(host)
+            if (!local && host !in httpOnlyHosts) { upgradedHosts.add(host); u = "https://" + u.substring(7) }
+        }
+        return u
+    }
+
+    /** An upgraded https:// page failed: go back to http:// for that host (this session). */
+    private fun httpsFallback(view: WebView, url: String?): Boolean {
+        if (url == null || !url.startsWith("https://")) return false
+        val host = Uri.parse(url).host?.lowercase() ?: return false
+        if (host !in upgradedHosts || host in httpOnlyHosts) return false
+        httpOnlyHosts.add(host)
+        upgradedHosts.remove(host)
+        view.post { view.loadUrl("http://" + url.substring(8)) }
+        return true
+    }
+
+    /** "Debouncing": skip redirect pages that only exist to track the click, open the destination directly. */
+    private fun debounce(url: String): String? {
+        val uri = try { Uri.parse(url) } catch (e: Exception) { return null }
+        val host = uri.host?.lowercase() ?: return null
+        val path = uri.path ?: ""
+        fun q(name: String) = try { uri.getQueryParameter(name) } catch (e: Exception) { null }
+        val dest = when {
+            Regex("(^|\\.)google\\.[a-z.]+$").containsMatchIn(host) && path == "/url" -> q("q") ?: q("url")
+            host == "l.facebook.com" || host == "lm.facebook.com" || host == "l.messenger.com" -> q("u")
+            host == "l.instagram.com" || host == "l.threads.net" -> q("u")
+            host.endsWith("youtube.com") && path == "/redirect" -> q("q")
+            host == "out.reddit.com" -> q("url")
+            host == "t.umblr.com" && path == "/redirect" -> q("z")
+            host == "steamcommunity.com" && path.startsWith("/linkfilter") -> q("url") ?: q("u")
+            host == "away.vk.com" -> q("to")
+            host.endsWith("linkedin.com") && path.startsWith("/redir/redirect") -> q("url")
+            host == "slack-redir.net" -> q("url")
+            host == "href.li" -> uri.encodedQuery?.let { Uri.decode(it) }
+            host == "click.linksynergy.com" -> q("murl")
+            host.endsWith("awin1.com") && path.startsWith("/cread.php") -> q("ued")
+            host == "go.skimresources.com" -> q("url")
+            host == "disq.us" && path == "/url" -> q("url")?.substringBeforeLast(':')
+            host == "exit.sc" -> q("url")
+            host == "www.bing.com" && path == "/ck/a" -> q("u")?.takeIf { it.startsWith("a1") }?.let {
+                try { String(android.util.Base64.decode(it.substring(2), android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING)) } catch (e: Exception) { null }
+            }
+            else -> null
+        } ?: return null
+        return if (dest.startsWith("http://") || dest.startsWith("https://")) dest else null
+    }
+
+    /** Google AMP viewer links -> the publisher's own page. */
+    private fun deAmpUrl(url: String): String? {
+        val uri = Uri.parse(url)
+        val host = uri.host?.lowercase() ?: return null
+        val path = uri.path ?: return null
+        if (Regex("(^|\\.)google\\.[a-z.]+$").containsMatchIn(host) && path.startsWith("/amp/")) {
+            val rest = path.removePrefix("/amp/")
+            return if (rest.startsWith("s/")) "https://" + rest.removePrefix("s/") else "http://$rest"
+        }
+        if (host.endsWith(".cdn.ampproject.org") && path.startsWith("/c/")) {
+            val rest = path.removePrefix("/c/")
+            return if (rest.startsWith("s/")) "https://" + rest.removePrefix("s/") else "http://$rest"
+        }
+        return null
+    }
+
+    // ---------- TV version of a site ----------
+
+    /** Sites with a dedicated remote-control interface, opened at that address in TV mode. */
+    private fun tvStartPage(url: String): String? {
+        val h = Prefs.host(url)
+        return when {
+            h == "youtube.com" || h.endsWith(".youtube.com") -> "https://www.youtube.com/tv"
+            else -> null
+        }
+    }
+
+    private fun toggleTv() {
+        val url = active.url ?: Prefs.getUrl(this) ?: return
+        val home = Prefs.getUrl(this)
+        val on = !Prefs.isTvSite(this, url)
+        Prefs.setTvSite(this, url, on)
+        if (on) {
+            Prefs.setDesktop(this, url, false)
+            // TV interfaces move their own focus with the remote's keys.
+            if (Prefs.sameSite(url, home ?: "")) { Prefs.setSiteMode(this, home, NATIVE); mode = NATIVE; applyMode() }
+        } else if (Prefs.sameSite(url, home ?: "") && mode == NATIVE) {
+            Prefs.setSiteMode(this, home, SMART); mode = SMART; applyMode()
+        }
+        val target = if (on) tvStartPage(url) ?: url else url.replace(Regex("/tv(/?#.*|/?$)"), "/")
+        applyUa(active, target)
+        load(active, target)
+        toast(if (on) "TV version of ${Prefs.host(url)} — the site's own remote controls are used" else "Normal version of ${Prefs.host(url)}")
     }
 
     private fun switchSite(home: String) {
@@ -920,6 +1060,7 @@ class WebActivity : Activity() {
         val url = active.url
         val on = !Prefs.isDesktop(this, url)
         Prefs.setDesktop(this, url, on)
+        if (on) Prefs.setTvSite(this, url, false)
         applyUa(active, url)
         active.reload()
         toast(if (on) "Showing the desktop version of ${Prefs.host(url)}" else "Showing the TV/mobile version of ${Prefs.host(url)}")
@@ -1041,6 +1182,7 @@ class WebActivity : Activity() {
                 applyMode()
                 toast("Navigation for $site: ${modeName()}")
             },
+            "TV version of this site: " + (if (Prefs.isTvSite(this, url)) "ON" else "OFF") to { toggleTv() },
             "Desktop version of this site: " + (if (Prefs.isDesktop(this, url)) "ON" else "OFF") to { toggleDesktop() },
             "Text size: ${Prefs.textZoom(this)}%" to { showTextSize() },
             "Saved passwords" to { showSavedLogins() },

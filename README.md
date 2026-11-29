@@ -39,6 +39,15 @@ All builds are signed with `app/webtv-release.jks`, so a new APK installs over t
 - A thin blue bar at the top shows page loading. On sites that draw their own TV focus highlight,
   the app's blue ring steps aside.
 
+## Remote navigation on any site
+- **TV version of this site** (menu): asks the site for its smart-TV interface (YouTube opens youtube.com/tv,
+  built for remotes) and lets the site handle the remote's keys itself.
+- Sites that already move their own highlight with arrow keys are detected and given the arrows.
+- Rows / carousels: Right at the end of a visible row presses the row's "next" arrow and keeps going.
+- Scrolling boxes inside a page (side menus, chat, comments) scroll too; sliders move with Left/Right.
+- Channel +/- jumps a screen and puts the highlight on the first item there.
+- Cursor mode (menu > Navigation) remains the fallback that works on any site, like a mouse.
+
 ## Shields (built-in ad blocker)
 Works like Brave Shields and uses the same default filter lists Brave ships:
 EasyList, EasyPrivacy, uBlock Origin (filters, badware, privacy, unbreak, quick fixes),
@@ -52,6 +61,9 @@ Peter Lowe's list, Brave's own lists, plus uBlock's cookie-notice list.
 - Hides leftover ad boxes (cosmetic rules, `:has-text()`, `:upward()` and other uBlock procedural rules)
 - Runs uBlock-style scriptlets (`##+js(...)`) that defeat anti-adblock walls and strip YouTube video ads, with an auto-skip safety net for YouTube
 - Blocks pop-up ads, warns before opening known scam/malware sites, strips click-tracking parameters (fbclid, gclid, utm_...) from links
+- Brave-style privacy: fingerprinting protection (canvas / WebGL / audio noise per site and session, randomized
+  CPU count), HTTPS upgrade with automatic fallback, tracking-redirect skipping ("debouncing"), AMP pages
+  replaced by the publisher's page, Global Privacy Control signal; optional cross-site cookie blocking
 - Menu > Shields (or the Blue key): blocked counts, turn Shields down for one site, turn blocking off everywhere, hide cookie pop-ups on/off, update lists now
 - Lists are bundled in `app/src/main/assets/filters` and refresh themselves from the internet every 3 days
 

@@ -2,6 +2,10 @@ name: YouTube ad test
 
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: Test script to run
+        default: yt-tv-test.sh
 
 jobs:
   youtube:
@@ -38,7 +42,7 @@ jobs:
           arch: x86
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -http-proxy http://127.0.0.1:8888
-          script: bash .github/scripts/yt-test.sh
+          script: bash .github/scripts/${{ inputs.script || 'yt-tv-test.sh' }}
 
       - name: Save results to the "youtube-results" branch
         if: always()

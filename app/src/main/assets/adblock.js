@@ -466,11 +466,15 @@
 
   S['no-fetch-if'] = function (props, responseBody) {
     var pm = propsMatcher(props);
-    var body = responseBody === 'emptyObj' ? '{}' : responseBody === 'emptyArr' ? '[]' : '';
+    var body = responseBody === 'emptyObj' ? '{}' : responseBody === 'emptyArr' ? '[]' :
+      /^length:\d+/.test(responseBody || '') ? new Array(Math.min(500000, parseInt(responseBody.slice(7), 10) || 0) + 1).join('x') :
+      (responseBody && responseBody !== 'true' && responseBody !== 'opaque') ? String(responseBody) : '';
+    var init = { status: 200, statusText: 'OK' };
+    if (arguments[2]) { try { var extra = JParse(arguments[2]); for (var ik in extra) init[ik] = extra[ik]; } catch (e) {} }
     hookFn(W, 'fetch', function (target, self, args) {
       var det = fetchDetails(args[0], args[1]);
       if (pm(det)) {
-        var r = new Response(body, { status: 200, statusText: 'OK' });
+        var r = new Response(body, init);
         try { defProp(r, 'url', { value: det.url }); } catch (e) {}
         return Promise.resolve(r);
       }
@@ -761,6 +765,164 @@
     });
   };
 
+
+  // ---- more uBO scriptlets (trusted lists only, so the trusted-* forms are allowed) ----
+  function valueArg(val) {
+    if (val === undefined) return { v: undefined };
+    var m;
+    if ((m = /^repl:\/(.+)\/(.*)\/$/.exec(val))) { try { return { re: new RegExp(m[1]), to: m[2] }; } catch (e) { return null; } }
+    if (/^json:/.test(val)) { try { return { v: JParse(val.slice(5)) }; } catch (e) { return null; } }
+    var c = constValue(val, true);
+    return c === ABORT ? null : { v: c };
+  }
+  function wrapMethod(chain, handler) {
+    trapChain(chain, function (owner, prop) {
+      var fn = owner[prop];
+      if (typeof fn !== 'function') return;
+      try { owner[prop] = new Proxy(fn, { apply: handler }); } catch (e) {}
+    });
+  }
+  S['trusted-replace-argument'] = function (chain, pos, val) {
+    var va = varArgs([].slice.call(arguments, 3));
+    var cond = va.condition ? matcher(va.condition) : null;
+    var idx = pos === 'this' ? -1 : parseInt(pos, 10);
+    var rv = valueArg(val);
+    if (isNaN(idx) || !rv) return;
+    wrapMethod(chain, function (t, self, args) {
+      var cur = idx === -1 ? self : args[idx];
+      if (cond && !cond(String(cur))) return Reflect.apply(t, self, args);
+      var nv = rv.re ? String(cur).replace(rv.re, rv.to) : rv.v;
+      if (idx === -1) return Reflect.apply(t, nv, args);
+      var a = Array.prototype.slice.call(args);
+      a[idx] = nv;
+      return Reflect.apply(t, self, a);
+    });
+  };
+  S['trusted-replace-outbound-text'] = function (chain, pattern, replacement) {
+    if (!pattern) return;
+    var edit = replacer(pattern, replacement);
+    wrapMethod(chain, function (t, self, args) {
+      var r = Reflect.apply(t, self, args);
+      return typeof r === 'string' ? edit(r) : r;
+    });
+  };
+  S['trusted-suppress-native-method'] = function (chain, signature, how) {
+    var sig = String(signature || '').split('|').map(function (x) {
+      if (x === '') return null;
+      if (/^\/.+\/[a-z]*$/.test(x)) { var re = patRe(x); return function (a) { return re === null || re.test(String(a)); }; }
+      var want; try { want = JParse(x); } catch (e) { want = x; }
+      return function (a) { return a === want || String(a) === String(want); };
+    });
+    wrapMethod(chain, function (t, self, args) {
+      for (var i = 0; i < sig.length; i++) if (sig[i] && !sig[i](args[i])) return Reflect.apply(t, self, args);
+      if (how === 'abort') throw new ReferenceError(rid());
+      return undefined;
+    });
+  };
+  S['trusted-prevent-dom-bypass'] = function (methodPath, targetProp) {
+    wrapMethod(methodPath, function (t, self, args) {
+      var r = Reflect.apply(t, self, args);
+      try {
+        var n = args[0], frames = [];
+        if (n && n.nodeType === 1) {
+          if (n.tagName === 'IFRAME') frames.push(n);
+          if (n.querySelectorAll) frames.push.apply(frames, n.querySelectorAll('iframe'));
+        }
+        frames.forEach(function (f) {
+          var cw = null;
+          try { cw = f.contentWindow; } catch (e) {}
+          if (!cw) return;
+          var props = targetProp ? [targetProp] : ['fetch', 'XMLHttpRequest', 'setTimeout', 'setInterval', 'JSON'];
+          props.forEach(function (p) { try { defProp(cw, p, { value: W[p], configurable: true, writable: true }); } catch (e) {} });
+        });
+      } catch (e) {}
+      return r;
+    });
+  };
+  S['norafif'] = function (needle) {
+    var m = matcher(needle);
+    hookFn(W, 'requestAnimationFrame', function (target, self, args) {
+      if (m(fnText(args[0]))) args[0] = function () {};
+      return Reflect.apply(target, self, args);
+    });
+  };
+  S['refresh-defuser'] = function () {
+    whenReady(function () {
+      var meta = D.querySelector('meta[http-equiv="refresh" i][content]');
+      if (!meta) return;
+      var sec = parseFloat(meta.getAttribute('content')) || 0;
+      if (sec >= 1) setT(function () { try { W.stop(); } catch (e) {} }, sec * 1000 - 200);
+    });
+  };
+  function attrSetter(trusted) {
+    return function (selector, attr, value) {
+      if (!selector || !attr) return;
+      value = value === undefined ? '' : String(value);
+      var copy = /^\[.+\]$/.test(value) ? value.slice(1, -1) : null;
+      if (!trusted && !copy && !/^(|true|false|-?\d+|on|off)$/.test(value)) return;
+      function run() {
+        var els; try { els = D.querySelectorAll(selector); } catch (e) { return; }
+        els.forEach(function (el) {
+          var v = copy ? el.getAttribute(copy) : value;
+          if (v !== null && el.getAttribute(attr) !== v) el.setAttribute(attr, v);
+        });
+      }
+      whenReady(function () { run(); observe(run, true); });
+    };
+  }
+  S['set-attr'] = attrSetter(false);
+  S['trusted-set-attr'] = attrSetter(true);
+  S['spoof-css'] = function (selector) {
+    var pairs = {};
+    for (var i = 1; i + 1 < arguments.length; i += 2) pairs[arguments[i]] = arguments[i + 1];
+    function lookup(k) {
+      if (hasOwn(pairs, k)) return pairs[k];
+      var dash = k.replace(/[A-Z]/g, function (c) { return '-' + c.toLowerCase(); });
+      return hasOwn(pairs, dash) ? pairs[dash] : undefined;
+    }
+    hookFn(W, 'getComputedStyle', function (t, self, args) {
+      var st = Reflect.apply(t, self, args), el = args[0];
+      try { if (!el || !el.matches || !el.matches(selector)) return st; } catch (e) { return st; }
+      return new Proxy(st, {
+        get: function (tg, k) {
+          if (typeof k === 'string') {
+            if (k === 'getPropertyValue') return function (p) { var v = lookup(p); return v !== undefined ? v : tg.getPropertyValue(p); };
+            var v = lookup(k);
+            if (v !== undefined) return v;
+          }
+          var r = Reflect.get(tg, k, tg);
+          return typeof r === 'function' ? r.bind(tg) : r;
+        }
+      });
+    });
+  };
+  S['disable-newtab-links'] = function () {
+    D.addEventListener('click', function (ev) {
+      var t = ev.target;
+      while (t && t !== D) {
+        if (t.localName === 'a' && t.hasAttribute('target')) { ev.stopPropagation(); ev.preventDefault(); return; }
+        t = t.parentNode;
+      }
+    }, true);
+  };
+  function cookieReload(setter) {
+    return function (name) {
+      if (!name) return;
+      var had = D.cookie;
+      setter.apply(null, arguments);
+      var key = '__wtvReload:' + name;
+      try {
+        if (D.cookie !== had && !sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); location.reload(); }
+      } catch (e) {}
+    };
+  }
+
+  S['set-cookie-reload'] = cookieReload(function () { S['set-cookie'].apply(null, arguments); });
+  S['trusted-set-cookie-reload'] = cookieReload(function () { S['trusted-set-cookie'].apply(null, arguments); });
+  // Brave's own resources: fixes for Brave's video player; nothing to do inside this app.
+  ['brave-youtube-theater-fix', 'brave-youtube-navigation-fix', 'brave-youtube-playback-speed-fix',
+    'brave-yt-sabr-fix', 'brave-video-bg-play', 'brave-disable-pageview-api'].forEach(function (n) { S[n] = function () {}; });
+
   var ALIAS = {
     'set-constant': 'set', 'trusted-set-constant': 'trusted-set',
     'abort-on-property-read': 'aopr', 'abort-on-property-write': 'aopw',
@@ -773,6 +935,8 @@
     'addEventListener-defuser': 'aeld', 'prevent-addEventListener': 'aeld',
     'window.open-defuser': 'nowoif', 'no-window-open-if': 'nowoif', 'prevent-window-open': 'nowoif',
     'prevent-fetch': 'no-fetch-if', 'prevent-xhr': 'no-xhr-if',
+    'trusted-prevent-fetch': 'no-fetch-if', 'trusted-prevent-xhr': 'no-xhr-if',
+    'prevent-requestAnimationFrame': 'norafif', 'requestAnimationFrame-if': 'norafif',
     'remove-attr': 'ra', 'remove-class': 'rc',
     'remove-node-text': 'rmnt', 'replace-node-text': 'rpnt', 'trusted-replace-node-text': 'rpnt', 'trusted-rpnt': 'rpnt',
     'trusted-rpfr': 'trusted-replace-fetch-response', 'trusted-rpxr': 'trusted-replace-xhr-response',
@@ -785,6 +949,103 @@
     var fn = S[ALIAS[a[0]] || a[0]];
     if (typeof fn !== 'function') return;
     try { fn.apply(null, a.slice(1)); } catch (e) {}
+  });
+
+  // ------------------------------------------------------------------ privacy (Brave-style)
+  // Global Privacy Control: tells sites not to sell or share your data.
+  try { defProp(Navigator.prototype, 'globalPrivacyControl', { get: function () { return true; }, configurable: true }); } catch (e) {}
+
+  // Fingerprinting protection ("farbling"): canvas, WebGL and audio read-backs get tiny per-site noise
+  // and the CPU core count is randomized, so trackers can't build a stable ID for this TV.
+  if (data.fp) (function (seedText) {
+    var h = 2166136261;
+    for (var i = 0; i < seedText.length; i++) { h ^= seedText.charCodeAt(i); h = Math.imul(h, 16777619); }
+    function rnd(n) { // deterministic 0..1 for index n
+      var t = (h + Math.imul(n + 1, 0x6D2B79F5)) | 0;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+    function noisePixels(d) {
+      var px = d.length >> 2;
+      if (!px) return;
+      var n = Math.min(12, px);
+      for (var k = 0; k < n; k++) {
+        var idx = Math.floor(rnd(k) * px) * 4 + (k % 3);
+        d[idx] = d[idx] ^ 1;
+      }
+    }
+    var C2D = W.CanvasRenderingContext2D && W.CanvasRenderingContext2D.prototype;
+    var getImageData = C2D && C2D.getImageData;
+    if (C2D) hookFn(C2D, 'getImageData', function (t, self, args) {
+      var img = Reflect.apply(t, self, args);
+      try { noisePixels(img.data); } catch (e) {}
+      return img;
+    });
+    function farbledCopy(canvas) {
+      var w = canvas.width, hgt = canvas.height;
+      if (!w || !hgt || w * hgt > 16777216) return null;
+      var c = D.createElement('canvas');
+      c.width = w; c.height = hgt;
+      var ctx = c.getContext('2d');
+      ctx.drawImage(canvas, 0, 0);
+      var img = getImageData.call(ctx, 0, 0, w, hgt);
+      noisePixels(img.data);
+      ctx.putImageData(img, 0, 0);
+      return c;
+    }
+    if (W.HTMLCanvasElement) ['toDataURL', 'toBlob'].forEach(function (m) {
+      hookFn(W.HTMLCanvasElement.prototype, m, function (t, self, args) {
+        var c = null;
+        try { c = farbledCopy(self); } catch (e) {}
+        return Reflect.apply(t, c || self, args);
+      });
+    });
+    ['WebGLRenderingContext', 'WebGL2RenderingContext'].forEach(function (n) {
+      if (W[n]) hookFn(W[n].prototype, 'readPixels', function (t, self, args) {
+        var r = Reflect.apply(t, self, args);
+        try { if (args[6] && args[6].length) noisePixels(args[6]); } catch (e) {}
+        return r;
+      });
+    });
+    var touched = new WeakSet();
+    if (W.AudioBuffer) hookFn(W.AudioBuffer.prototype, 'getChannelData', function (t, self, args) {
+      var arr = Reflect.apply(t, self, args);
+      try {
+        if (!touched.has(arr)) {
+          touched.add(arr);
+          var f = 1 + (rnd(7) - 0.5) * 1e-5;
+          for (var j = 0; j < arr.length; j++) arr[j] *= f;
+        }
+      } catch (e) {}
+      return arr;
+    });
+    if (W.AnalyserNode) ['getFloatFrequencyData', 'getByteFrequencyData', 'getFloatTimeDomainData', 'getByteTimeDomainData'].forEach(function (m) {
+      hookFn(W.AnalyserNode.prototype, m, function (t, self, args) {
+        var r = Reflect.apply(t, self, args);
+        try { var a = args[0]; for (var j = 0; j < a.length; j += 97) a[j] = a[j] + (a instanceof Float32Array ? (rnd(j) - 0.5) * 0.1 : 0); } catch (e) {}
+        return r;
+      });
+    });
+    try {
+      var cores = navigator.hardwareConcurrency || 4;
+      var fake = Math.max(2, Math.min(cores, 2 + Math.floor(rnd(11) * (cores - 1))));
+      defProp(Navigator.prototype, 'hardwareConcurrency', { get: function () { return fake; }, configurable: true });
+    } catch (e) {}
+  })(String(data.fp));
+
+  // De-AMP: open the publisher's real page instead of Google's AMP copy.
+  if (W.top === W && data.deamp) whenReady(function () {
+    var html = D.documentElement;
+    if (!html || !(html.hasAttribute('amp') || html.hasAttribute('\u26A1'))) return;
+    var link = D.querySelector('link[rel="canonical"][href]');
+    if (!link) return;
+    var target = link.href;
+    try {
+      if (!/^https?:/.test(target) || target === location.href || sessionStorage.getItem('__wtvDeamp') === target) return;
+      sessionStorage.setItem('__wtvDeamp', target);
+    } catch (e) { return; }
+    location.replace(target);
   });
 
   // ------------------------------------------------------------------ element hiding

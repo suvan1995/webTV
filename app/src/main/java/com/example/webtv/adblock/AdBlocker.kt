@@ -86,6 +86,18 @@ object AdBlocker {
     fun setEnabled(c: Context, on: Boolean) { p(c).edit().putBoolean("on", on).apply(); pageFlagCache.clear() }
     fun cookieNotices(c: Context) = p(c).getBoolean("cookies", true)
     fun setCookieNotices(c: Context, on: Boolean) { p(c).edit().putBoolean("cookies", on).apply(); rebuild(c) }
+    // Brave-style privacy protections (on by default except cross-site cookies, which can break logins)
+    fun fingerprinting(c: Context) = p(c).getBoolean("fp", true)
+    fun setFingerprinting(c: Context, on: Boolean) = p(c).edit().putBoolean("fp", on).apply()
+    fun httpsUpgrade(c: Context) = p(c).getBoolean("https", true)
+    fun setHttpsUpgrade(c: Context, on: Boolean) = p(c).edit().putBoolean("https", on).apply()
+    fun blockCrossSiteCookies(c: Context) = p(c).getBoolean("xcookies", false)
+    fun setBlockCrossSiteCookies(c: Context, on: Boolean) = p(c).edit().putBoolean("xcookies", on).apply()
+
+    /** New every app start, like Brave's per-session farbling key. */
+    private val sessionKey = java.util.UUID.randomUUID().toString()
+    fun farbleSeed(url: String?): String = sessionKey + ":" + siteKey(url)
+
     /** Site pop-ups: sign-in nags, "open in app" banners, newsletter and notification prompts. */
     fun annoyances(c: Context) = p(c).getBoolean("annoy", true)
     fun setAnnoyances(c: Context, on: Boolean) { p(c).edit().putBoolean("annoy", on).apply(); rebuild(c) }
@@ -325,7 +337,10 @@ button:focus{outline:4px solid #fff}</style></head><body><div><h1>&#x1F6E1; Page
             if (isPageExempt(c, url) || isPageExempt(c, topUrl())) return OFF
             if (engine == null) awaitReady(3000)
             val e = engine ?: return OFF
-            return try { e.cosmetic(url, pageFlags(e, url)).toJson() } catch (t: Throwable) { OFF }
+            val json = try { e.cosmetic(url, pageFlags(e, url)).toJson() } catch (t: Throwable) { return OFF }
+            val extra = StringBuilder("{\"deamp\":true,")
+            if (fingerprinting(c)) extra.append("\"fp\":\"").append(farbleSeed(topUrl() ?: url)).append("\",")
+            return extra.toString() + json.substring(1)
         }
 
         @JavascriptInterface

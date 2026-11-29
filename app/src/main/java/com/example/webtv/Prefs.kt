@@ -70,6 +70,20 @@ object Prefs {
         p(c).edit().putStringSet("desktop", s).apply()
     }
 
+    /** Sites (hosts) shown in their smart-TV version. */
+    fun isTvSite(c: Context, url: String?): Boolean {
+        val h = host(url)
+        return h.isNotEmpty() && (p(c).getStringSet("tv", emptySet()) ?: emptySet()).any { h == it || h.endsWith(".$it") || it.endsWith(".$h") }
+    }
+    fun setTvSite(c: Context, url: String?, on: Boolean) {
+        val h = host(url).removePrefix("m.")
+        if (h.isEmpty()) return
+        val s = HashSet(p(c).getStringSet("tv", emptySet()) ?: emptySet())
+        s.removeAll { h == it || h.endsWith(".$it") || it.endsWith(".$h") }
+        if (on) s.add(h)
+        p(c).edit().putStringSet("tv", s).apply()
+    }
+
     /** Text size in percent (100 = normal). */
     fun textZoom(c: Context): Int = p(c).getInt("textZoom", 100)
     fun setTextZoom(c: Context, z: Int) = p(c).edit().putInt("textZoom", z).apply()

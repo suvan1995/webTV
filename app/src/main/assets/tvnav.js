@@ -350,13 +350,156 @@
     place();
   }
 
+  /** Nearest box around [el] that can still scroll in [dir] (side menus, chat panels, comment lists...). */
+  function scrollBox(el, dir) {
+    var vert = dir === 'up' || dir === 'down', n = el ? el.parentElement : null, d = 0;
+    while (n && n !== document.body && n !== document.documentElement && d < 30) {
+      var cs = getComputedStyle(n), ov = vert ? cs.overflowY : cs.overflowX;
+      if (/(auto|scroll)/.test(ov)) {
+        if (vert && n.scrollHeight > n.clientHeight + 4) {
+          if (dir === 'down' ? n.scrollTop + n.clientHeight < n.scrollHeight - 2 : n.scrollTop > 0) return n;
+        } else if (!vert && n.scrollWidth > n.clientWidth + 4) {
+          if (dir === 'right' ? n.scrollLeft + n.clientWidth < n.scrollWidth - 2 : n.scrollLeft > 0) return n;
+        }
+      }
+      n = n.parentElement; d++;
+    }
+    return null;
+  }
+
   function scrollDir(dir) {
+    var box = scrollBox(cur, dir);
+    if (box) {
+      var bt = box.scrollTop, bl = box.scrollLeft;
+      var dy = box.clientHeight * 0.7, dx = box.clientWidth * 0.8;
+      box.scrollBy(dir === 'right' ? dx : dir === 'left' ? -dx : 0, dir === 'down' ? dy : dir === 'up' ? -dy : 0);
+      if (box.scrollTop !== bt || box.scrollLeft !== bl) return true;
+    }
     var v = vp(), bx = window.scrollX, by = window.scrollY;
     if (dir === 'down') window.scrollBy(0, v.h * 0.7);
     else if (dir === 'up') window.scrollBy(0, -v.h * 0.7);
     else if (dir === 'right') window.scrollBy(v.w * 0.5, 0);
     else window.scrollBy(-v.w * 0.5, 0);
     return window.scrollX !== bx || window.scrollY !== by;
+  }
+
+  // ----- rows / carousels -----
+  var NEXT_RE = /next|right|forward|more|›|»|→|arrow-r|chevron-r|scroll-r/i, PREV_RE = /prev|left|back|‹|«|←|arrow-l|chevron-l|scroll-l/i;
+  /** The horizontal strip (row of tiles) that [el] belongs to. */
+  function rowOf(el) {
+    var r0 = el.getBoundingClientRect(), n = el.parentElement, d = 0;
+    while (n && n !== document.body && d < 8) {
+      var r = n.getBoundingClientRect();
+      if (r.width > r0.width * 1.8 && r.height < r0.height * 2.4 + 40) return n;
+      if (r.height >= r0.height * 2.4 + 40) return null;
+      n = n.parentElement; d++;
+    }
+    return null;
+  }
+  /** A visible "next" / "previous" arrow button that belongs to the row. */
+  function rowArrow(row, dir) {
+    var re = dir === 'right' ? NEXT_RE : PREV_RE, n = row, d = 0;
+    while (n && n !== document.body && d < 4) {
+      var c = n.querySelectorAll('button,[role=button],a,div,span,svg'), i;
+      for (i = 0; i < c.length && i < 400; i++) {
+        var b = c[i];
+        if (row.contains(b) && b !== row && c[i].querySelector && b.querySelector('a[href] img')) continue; // a tile, not an arrow
+        var label = (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' +
+          (typeof b.className === 'string' ? b.className : '') + ' ' + (b.id || '') + ' ' + (b.children.length ? '' : (b.textContent || '').trim());
+        if (!re.test(label) || /pagination|page-?num/i.test(label)) continue;
+        if (!shown(b)) continue;
+        var br = b.getBoundingClientRect();
+        if (br.width > 160 || br.height > 260) continue;
+        return b;
+      }
+      n = n.parentElement; d++;
+    }
+    return null;
+  }
+  function press(el) {
+    fire(el, ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup']);
+    try { el.click(); } catch (e) {}
+  }
+
+  // ----- sliders (volume, video progress, settings) -----
+  function isSlider(el) {
+    return el && ((el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'range') || el.getAttribute('role') === 'slider');
+  }
+  function nudge(el, dir) {
+    if (el.tagName === 'INPUT') {
+      try { if (dir === 'right') el.stepUp(); else el.stepDown(); } catch (e) {}
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      sendKey(el, dir === 'right' ? 'ArrowRight' : 'ArrowLeft', dir === 'right' ? 39 : 37);
+    }
+    place();
+  }
+
+  // ----- sites with their own remote/keyboard navigation -----
+  function sendKey(target, key, code) {
+    var ev = new KeyboardEvent('keydown', { key: key, code: key, bubbles: true, cancelable: true, view: window });
+    try {
+      Object.defineProperty(ev, 'keyCode', { get: function () { return code; } });
+      Object.defineProperty(ev, 'which', { get: function () { return code; } });
+    } catch (e) {}
+    target.dispatchEvent(ev);
+    var up = new KeyboardEvent('keyup', { key: key, code: key, bubbles: true, cancelable: true, view: window });
+    try { Object.defineProperty(up, 'keyCode', { get: function () { return code; } }); } catch (e) {}
+    target.dispatchEvent(up);
+    return ev.defaultPrevented;
+  }
+  var siteNav = 0;           // >0: the site moves focus itself; arrow keys go to it
+  var probedUrl = null;      // page where we already found the site does NOT navigate by itself
+  var siteMisses = 0;
+  var KEYS = { up: ['ArrowUp', 38], down: ['ArrowDown', 40], left: ['ArrowLeft', 37], right: ['ArrowRight', 39] };
+  /** Give the arrow key to the page first; true if the page moved its own focus/selection. */
+  function hasLoadedVideo() {
+    var vs = document.querySelectorAll('video');
+    for (var i = 0; i < vs.length; i++) if (vs[i].readyState > 0) return true;
+    return false;
+  }
+  function trySite(dir, done) {
+    if (fsEl() || overlay()) { done(false); return; }
+    // Offer the key to the page only until we know it doesn't navigate itself, and never where it
+    // would trigger video shortcuts (seek / volume).
+    if (!siteNav && (probedUrl === location.href || hasLoadedVideo())) { done(false); return; }
+    var target = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
+    var beforeFocus = document.activeElement, changed = false;
+    var mo = window.MutationObserver ? new MutationObserver(function (muts) {
+      for (var i = 0; i < muts.length; i++) {
+        var m = muts[i];
+        if (m.type === 'attributes' && m.attributeName === 'class' && m.target !== ring &&
+            /focus|select|active|highlight|current/i.test(m.target.className && typeof m.target.className === 'string' ? m.target.className : '') &&
+            !/focus|select|active|highlight|current/i.test(m.oldValue || '')) { changed = true; }
+      }
+    }) : null;
+    if (mo) mo.observe(document.body || document.documentElement, { attributes: true, attributeOldValue: true, subtree: true, attributeFilter: ['class'] });
+    var handled = sendKey(target, KEYS[dir][0], KEYS[dir][1]);
+    if (!handled) { if (mo) mo.disconnect(); done(false); return; }
+    setTimeout(function () {
+      if (mo) mo.disconnect();
+      done(changed || document.activeElement !== beforeFocus);
+    }, siteNav ? 0 : 120);
+  }
+  function siteNavigate(dir) {
+    trySite(dir, function (yes) {
+      if (yes) {
+        siteNav = 1; siteMisses = 0;
+        clearFocus();
+        try { var a = document.activeElement; if (a && a !== document.body && a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+        return;
+      }
+      if (siteNav && ++siteMisses < 2) return;  // ends of the site's own lists: give it one more press
+      if (!siteNav) probedUrl = location.href;
+      siteNav = 0; siteMisses = 0;
+      navMove(dir);
+    });
+  }
+
+  function navMove(dir) {
+    if (cur && isSlider(cur) && (dir === 'left' || dir === 'right') && document.contains(cur)) { nudge(cur, dir); return; }
+    move(dir, !fsEl());
   }
 
   function move(dir, allowScroll) {
@@ -378,6 +521,24 @@
     var pick = null;
     for (i = 0; i < scored.length && i < 40; i++) {
       if (usable(scored[i], v)) { pick = scored[i]; break; }
+    }
+    if ((dir === 'left' || dir === 'right') && cur && allowScroll) {
+      var row = rowOf(cur);
+      if (row && (!pick || !row.contains(pick.el))) {
+        var arrow = rowArrow(row, dir);
+        if (arrow) {
+          var keep = cur;
+          press(arrow);
+          setTimeout(function () { if (cur === keep) move(dir, false); }, 380);
+          return;
+        }
+        var box = scrollBox(cur, dir);
+        if (box && (!pick || !box.contains(pick.el))) {
+          box.scrollBy(dir === 'right' ? box.clientWidth * 0.8 : -box.clientWidth * 0.8, 0);
+          setTimeout(function () { move(dir, false); }, 260);
+          return;
+        }
+      }
     }
     if (pick) { focusEl(pick.el); return; }
     if (ov) return; // don't scroll the page hidden behind a pop-up
@@ -483,6 +644,11 @@
 
   function ok() {
     if (cur && !document.contains(cur)) cur = null;
+    if (!cur && siteNav) {
+      var a = document.activeElement || document.body;
+      if (!sendKey(a, 'Enter', 13) && a !== document.body) { try { a.click(); } catch (e) {} }
+      return 'site';
+    }
     if (!cur) return 'none';
     var el = cur;
     if (isTextInput(el)) { ask(el); return 'text'; }
@@ -509,7 +675,16 @@
   setInterval(place, 120);
 
   window.__tv = {
-    nav: function (d) { wake(); move(d, !fsEl()); },
+    nav: function (d) {
+      wake();
+      if (fsEl()) { move(d, false); return; }
+      siteNavigate(d);
+    },
+    /** Back for sites with their own TV interface: send them Escape first. 1 if they used it. */
+    back: function () {
+      var a = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
+      return sendKey(a, 'Escape', 27) || sendKey(a, 'GoBack', 166) ? 1 : 0;
+    },
     closeOverlay: closeOverlay,
     hasOverlay: function () { return overlay() ? 1 : 0; },
     current: function () { return cur; },
@@ -528,6 +703,9 @@
     ok: ok,
     setText: setText,
     media: media,
-    scroll: function (d) { scrollDir(d); }
+    scroll: function (d) {
+      // Channel +/-: jump a screen and land on the first item there.
+      if (scrollDir(d)) setTimeout(function () { cur = null; move('down', false); }, 220);
+    }
   };
 })();
