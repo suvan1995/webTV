@@ -961,7 +961,7 @@ class WebActivity : Activity() {
                 probePending = false
                 val o = try { JSONObject(org.json.JSONTokener(r ?: "null").nextValue() as? String ?: return@evaluateJavascript) }
                     catch (e: Exception) { return@evaluateJavascript }
-                cursor.clickable = o.optInt("click") == 1
+                cursor.overLink = o.optInt("click") == 1
                 cursor.invalidate()
                 val sx = o.optDouble("sx", -1.0)
                 val sy = o.optDouble("sy", -1.0)
@@ -1414,7 +1414,7 @@ class WebActivity : Activity() {
 
 private class CursorView(context: Context) : View(context) {
     /** True when the pointer is over a link/button: drawn with a blue glow. */
-    var clickable = false
+    var overLink = false
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
@@ -1429,7 +1429,7 @@ private class CursorView(context: Context) : View(context) {
         val s = width.toFloat()
         val tipX = s * 0.12f
         val tipY = s * 0.06f
-        if (clickable) canvas.drawCircle(tipX, tipY, s * 0.26f, glow)
+        if (overLink) canvas.drawCircle(tipX, tipY, s * 0.26f, glow)
         path.reset()
         path.moveTo(tipX, tipY)
         path.lineTo(tipX, tipY + s * 0.78f)
@@ -1439,7 +1439,7 @@ private class CursorView(context: Context) : View(context) {
         path.lineTo(tipX + s * 0.32f, tipY + s * 0.55f)
         path.lineTo(tipX + s * 0.58f, tipY + s * 0.55f)
         path.close()
-        fill.color = if (clickable) Color.parseColor("#DDE8FF") else Color.WHITE
+        fill.color = if (overLink) Color.parseColor("#DDE8FF") else Color.WHITE
         canvas.drawPath(path, fill)
         canvas.drawPath(path, stroke)
     }
