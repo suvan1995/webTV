@@ -76,8 +76,13 @@
     }
     return top;
   }
-  /** The site pop-up currently on top of the page, or null. */
+  /** The site pop-up currently on top of the page, or null. Ad boxes are removed on sight. */
   function overlay() {
+    var o = overlayRaw();
+    if (o && window.__wtvIsAd && window.__wtvIsAd(o)) { o.remove(); unlockScroll(); return overlayRaw(); }
+    return o;
+  }
+  function overlayRaw() {
     if (fsEl()) return null;
     var v = vp(), all = v.w * v.h, i, el;
     var dlg = document.querySelectorAll('dialog[open],[aria-modal="true"],[role="dialog"],[role="alertdialog"]');
@@ -135,6 +140,8 @@
   function closeOverlay() {
     var o = overlay();
     if (!o) return 0;
+    // An ad box: never press its buttons (they're ad links), just remove it.
+    if (window.__wtvIsAd && window.__wtvIsAd(o)) { o.remove(); unlockScroll(); if (cur && !document.contains(cur)) clearFocus(); return 1; }
     var btn = closeControl(o);
     if (btn) {
       var r = btn.getBoundingClientRect();
@@ -674,7 +681,15 @@
 
   setInterval(place, 120);
 
+  // What the user really clicked last (a link or not): new windows are only allowed for real links.
+  var lastClick = { href: '', t: 0 };
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    lastClick = { href: a ? a.href : '', t: Date.now() };
+  }, true);
+
   window.__tv = {
+    lastClick: function () { return JSON.stringify({ href: lastClick.href, age: Date.now() - lastClick.t }); },
     nav: function (d) {
       wake();
       if (fsEl()) { move(d, false); return; }

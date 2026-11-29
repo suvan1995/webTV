@@ -65,6 +65,14 @@ class WebActivity : Activity() {
         const val TV_UA = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "85.0.4183.93/6.5 TV Safari/537.36"
 
+        /** Sign-in providers whose pop-up windows are always allowed. */
+        private val LOGIN_HOSTS = listOf(
+            "accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com",
+            "www.facebook.com", "m.facebook.com", "github.com", "api.twitter.com", "x.com", "twitter.com",
+            "discord.com", "accounts.spotify.com", "id.twitch.tv", "auth0.com", "okta.com", "login.yahoo.com",
+            "www.amazon.com", "www.paypal.com", "checkout.stripe.com", "id.atlassian.com", "steamcommunity.com"
+        )
+
         /** Click-tracking parameters Brave strips from links ("query filtering"). */
         private val TRACKING_PARAMS = setOf(
             "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "mc_eid", "yclid", "_openstat",
@@ -152,24 +160,34 @@ class WebActivity : Activity() {
             val child = WebView(this@WebActivity)
             setupWebView(child)
             var decided = false
+            var pending = false
             child.webViewClient = object : PageClient() {
+                /** Returns true to hold this load while we decide whether the window may open. */
                 fun decide(u: String?): Boolean {
                     if (decided) return false
                     if (u == null || !(u.startsWith("http:") || u.startsWith("https:"))) return false
-                    decided = true
-                    if (AdBlocker.isBlockedPopup(applicationContext, u, opener)) {
-                        toast(getString(R.string.popup_blocked))
-                        child.post { child.stopLoading(); child.destroy() }
-                        return true
+                    if (pending) return true
+                    pending = true
+                    child.post { child.stopLoading() }
+                    checkPopup(view, opener, u) { allowed ->
+                        decided = true
+                        when {
+                            !allowed -> {
+                                toast(getString(R.string.popup_blocked))
+                                child.destroy()
+                            }
+                            popup != null || view !== web -> {
+                                // Already showing a pop-up: open in it instead of stacking windows.
+                                child.destroy()
+                                load(active, u)
+                            }
+                            else -> {
+                                showPopup(child)
+                                child.loadUrl(u)
+                            }
+                        }
                     }
-                    if (popup != null || view !== web) {
-                        // Already showing a pop-up: open in it instead of stacking windows.
-                        child.post { child.destroy() }
-                        active.loadUrl(u)
-                        return true
-                    }
-                    showPopup(child)
-                    return false
+                    return true
                 }
 
                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean =
@@ -180,6 +198,8 @@ class WebActivity : Activity() {
                     super.onPageStarted(v, url, favicon)
                 }
             }
+            // A window that never navigates anywhere is dropped.
+            root.postDelayed({ if (!decided && !pending) try { child.destroy() } catch (e: Exception) {} }, 15000)
             (resultMsg.obj as WebView.WebViewTransport).webView = child
             resultMsg.sendToTarget()
             return true
@@ -475,6 +495,29 @@ class WebActivity : Activity() {
     }
 
     // ---------- Pop-up windows ----------
+
+    /**
+     * Pop-up / new-window policy. Free streaming sites open an ad window whenever you press anything
+     * ("pop-unders"). A new window is allowed only when it's on the same site, a sign-in page, or the
+     * link you actually selected points there.
+     */
+    private fun checkPopup(opener: WebView, openerUrl: String?, url: String, done: (Boolean) -> Unit) {
+        if (!AdBlocker.isEnabled(this) || AdBlocker.isSiteAllowed(this, openerUrl)) { done(true); return }
+        if (AdBlocker.isBlockedPopup(applicationContext, url, openerUrl)) { done(false); return }
+        val target = AdBlocker.siteKey(url)
+        if (target.isNotEmpty() && target == AdBlocker.siteKey(openerUrl)) { done(true); return }
+        val host = Uri.parse(url).host?.lowercase() ?: ""
+        if (LOGIN_HOSTS.any { host == it || host.endsWith(".$it") }) { done(true); return }
+        opener.evaluateJavascript("window.__tv&&__tv.lastClick?__tv.lastClick():''") { r ->
+            val allowed = try {
+                val raw = org.json.JSONTokener(r ?: "null").nextValue() as? String ?: ""
+                val o = JSONObject(raw)
+                val href = o.optString("href")
+                href.isNotEmpty() && o.optLong("age", Long.MAX_VALUE) < 5000 && AdBlocker.siteKey(href) == target
+            } catch (e: Exception) { false }
+            done(allowed)
+        }
+    }
 
     private fun showPopup(child: WebView) {
         popup = child

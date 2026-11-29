@@ -58,6 +58,9 @@ Peter Lowe's list, Brave's own lists, plus uBlock's cookie-notice list.
   (EasyList + uBlock annoyance lists; switch off in Shields if a site needs them)
 - Back closes a site pop-up that is still open before leaving the page; while one is open the blue
   focus ring stays inside it so its buttons are easy to reach
+- Removes floating ad boxes the lists miss (fake "Allow / Cancel" notification prompts, casino and bonus
+  banners, ad frames from other sites), and Back removes an ad box instead of pressing its buttons
+- Pop-unders: a new window only opens for the link you actually selected, the same site, or a sign-in page
 - Hides leftover ad boxes (cosmetic rules, `:has-text()`, `:upward()` and other uBlock procedural rules)
 - Runs uBlock-style scriptlets (`##+js(...)`) that defeat anti-adblock walls and strip YouTube video ads, with an auto-skip safety net for YouTube
 - Blocks pop-up ads, warns before opening known scam/malware sites, strips click-tracking parameters (fbclid, gclid, utm_...) from links

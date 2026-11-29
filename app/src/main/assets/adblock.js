@@ -1271,6 +1271,109 @@
     });
   }
 
+  // ------------------------------------------------------------------ floating ad boxes
+  // Ad networks ("in-page push", fake "Allow notifications" prompts, casino banners) inject boxes that
+  // float over the page from ever-changing domains the lists can't keep up with. Recognise them by what
+  // they are: a fixed box added on top of the site, showing gambling / bonus / "click Allow" bait, or
+  // an ad frame from another site.
+  var AD_TEXT = /\b(casino|free ?spins?|\d+\s*FS\b|jackpot|slots?\b|sportsbook|betting|bet now|place (a|your) bet|poker|roulette|blackjack|bonus|deposit|claim (your|now|bonus|reward|prize)|you('ve| have)? won|winner!|congratulations|hot singles|singles (near|in)|dating|hook ?up|meet (girls|women|singles)|crypto|bitcoin|earn \$|make money|virus|infected|clean (your )?(phone|device)|battery (is )?(damaged|low)|update (your )?(browser|player|video player) now|click ["“']?allow|press ["“']?allow|tap ["“']?allow|allow (to (continue|watch|play)|notifications)|subscribe to (our )?notifications|confirm (that )?you are not a robot)\b|C?\$\s?\d[\d,]{2,}\s*\+/i;
+  var GOOD_FRAMES = /(^|\.)(google\.com|recaptcha\.net|gstatic\.com|hcaptcha\.com|cloudflare\.com|stripe\.com|paypal\.com|youtube\.com|youtube-nocookie\.com|vimeo\.com|apple\.com|microsoft\.com|live\.com|facebook\.com)$/i;
+  var pageReadyAt = 0;
+  var judged = new WeakSet();
+  function rootDomain(h) { var p = String(h || '').split('.'); return p.slice(-2).join('.'); }
+  function shadowText(el) {
+    var t = '';
+    try {
+      if (el.shadowRoot) t += el.shadowRoot.textContent || '';
+      var hosts = el.querySelectorAll('*'), n = 0;
+      for (var i = 0; i < hosts.length && n < 50; i++) if (hosts[i].shadowRoot) { t += ' ' + hosts[i].shadowRoot.textContent; n++; }
+    } catch (e) {}
+    return t;
+  }
+  function isAdBox(el) {
+    try {
+      if (!el || el.nodeType !== 1 || el === D.body || el === D.documentElement) return false;
+      if (el.id === '__tv_ring') return false;
+      var cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'sticky') return false;
+      var r = el.getBoundingClientRect(), vw = W.innerWidth, vh = W.innerHeight;
+      if (r.width < 20 || r.height < 20) return false;
+      var areaShare = (r.width * r.height) / (vw * vh);
+      // Site headers, menus and toolbars stay: they hold navigation, ads hold one or two links.
+      if (el.querySelector('nav, header, [role=navigation], [role=menubar], input[type=search]') ||
+          el.querySelectorAll('a[href]').length >= 6 || /^(HEADER|NAV)$/.test(el.tagName)) return false;
+      var text = ((el.innerText || el.textContent || '') + ' ' + shadowText(el)).slice(0, 4000);
+      if (text.length < 600 && AD_TEXT.test(text)) return true;
+      // A floating frame from some other site (ad networks render their boxes inside one)
+      if (areaShare < 0.6) {
+        var frames = el.tagName === 'IFRAME' ? [el] : el.querySelectorAll('iframe');
+        for (var i = 0; i < frames.length; i++) {
+          var src = frames[i].src || '';
+          if (!/^https?:/.test(src)) continue;
+          var host = new URL(src).hostname;
+          if (rootDomain(host) === rootDomain(location.hostname) || GOOD_FRAMES.test(host)) continue;
+          var fr = frames[i].getBoundingClientRect();
+          if (fr.width * fr.height > 2500) return true;
+        }
+      }
+      // "Allow / Cancel" style prompt whose every link leaves the site
+      if (areaShare < 0.5 && /\b(allow|cancel|block|later|continue|ok)\b/i.test(text) && text.length < 300) {
+        var links = el.querySelectorAll('a[href]'), ext = 0;
+        for (var j = 0; j < links.length; j++) {
+          try { if (rootDomain(new URL(links[j].href).hostname) !== rootDomain(location.hostname)) ext++; } catch (e) {}
+        }
+        if (links.length && ext === links.length) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  try { defProp(W, '__wtvIsAd', { value: isAdBox }); } catch (e) {}
+  function fixedTop(n) {
+    var top = null, d = 0;
+    while (n && n.nodeType === 1 && n !== D.body && n !== D.documentElement && d < 30) {
+      var p = getComputedStyle(n).position;
+      if (p === 'fixed' || p === 'sticky') top = n;
+      n = n.parentElement || (n.getRootNode && n.getRootNode().host) || null; d++;
+    }
+    return top;
+  }
+  var sweptCount = 0;
+  function sweep() {
+    if (!D.body) return;
+    var cands = [], i;
+    var kids = D.body.children;
+    for (i = 0; i < kids.length && i < 300; i++) cands.push(kids[i]);
+    var htmlKids = D.documentElement.children;
+    for (i = 0; i < htmlKids.length; i++) if (htmlKids[i] !== D.body && htmlKids[i] !== D.head) cands.push(htmlKids[i]);
+    var vw = W.innerWidth, vh = W.innerHeight, pts = [0.2, 0.5, 0.8];
+    for (var a = 0; a < 3; a++) for (var b = 0; b < 3; b++) {
+      var hit = D.elementFromPoint(vw * pts[a], vh * pts[b]);
+      var f = hit && fixedTop(hit);
+      if (f) cands.push(f);
+    }
+    for (i = 0; i < cands.length; i++) {
+      var el = cands[i];
+      if (judged.has(el)) continue;
+      if (isAdBox(el)) { el.remove(); sweptCount++; continue; }
+      // Only re-check a box later if it might still be filling in
+      if (Date.now() - pageReadyAt > 8000 && pageReadyAt) judged.add(el);
+    }
+  }
+  if (W.top === W) {
+    var sweepBusy = false;
+    var sweepSoon = function () {
+      if (sweepBusy) return;
+      sweepBusy = true;
+      setT(function () { sweepBusy = false; sweep(); }, 300);
+    };
+    whenReady(function () {
+      pageReadyAt = Date.now();
+      sweep();
+      if (MO) new MO(sweepSoon).observe(D.documentElement, { childList: true, subtree: true });
+      setT(function again() { sweep(); setT(again, 3000); }, 1500);
+    });
+  }
+
   // ------------------------------------------------------------------ YouTube video ads
   // Safety net when an ad still slips through: mute it, jump to its end and press Skip.
   if (/(^|\.)youtube\.com$/.test(location.hostname) && W.top === W) {
