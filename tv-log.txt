@@ -1,0 +1,28 @@
+11-29 07:14:53.599  2854  2945 I WebTvShields: Shields ready: 125978 network + 50074 cosmetic rules in 1034 ms
+11-29 07:14:54.628  2854  2854 I WebTV   : page finished: https://www.youtube.com/tv#/ (blocked 0)
+11-29 07:14:55.295  2854  2854 I WebTV   : page finished: https://www.youtube.com/tv#/ (blocked 0)
+11-29 07:15:32.597  3854  3854 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 07:15:32.600  3854  3854 I AndroidRuntime: Using default boot image
+11-29 07:15:32.600  3854  3854 I AndroidRuntime: Leaving lock profiling enabled
+11-29 07:15:32.682  3854  3854 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+11-29 07:15:32.691  3854  3854 D AndroidRuntime: Shutting down VM
+11-29 07:15:35.137  3867  3867 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 07:15:35.138  3867  3867 I AndroidRuntime: Using default boot image
+11-29 07:15:35.138  3867  3867 I AndroidRuntime: Leaving lock profiling enabled
+11-29 07:15:35.171  3867  3867 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+11-29 07:15:35.175  3867  3867 D AndroidRuntime: Shutting down VM
+11-29 07:15:37.617  3934  3934 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 07:15:37.618  3934  3934 I AndroidRuntime: Using default boot image
+11-29 07:15:37.618  3934  3934 I AndroidRuntime: Leaving lock profiling enabled
+11-29 07:15:37.659  3934  3934 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+11-29 07:15:37.663  3934  3934 D AndroidRuntime: Shutting down VM
+11-29 07:15:41.162  3952  3952 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 07:15:41.163  3952  3952 I AndroidRuntime: Using default boot image
+11-29 07:15:41.163  3952  3952 I AndroidRuntime: Leaving lock profiling enabled
+11-29 07:15:41.202  3952  3952 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+11-29 07:15:41.210  3952  3952 D AndroidRuntime: Shutting down VM
+11-29 07:16:31.775  4102  4102 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 07:16:31.776  4102  4102 I AndroidRuntime: Using default boot image
+11-29 07:16:31.776  4102  4102 I AndroidRuntime: Leaving lock profiling enabled
+11-29 07:16:31.808  4102  4102 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+11-29 07:16:31.814  4102  4102 D AndroidRuntime: Shutting down VM
