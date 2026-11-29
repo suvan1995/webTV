@@ -704,7 +704,7 @@
     var hit = clickableAt(x, y);
     if (hit) { out.click = 1; return JSON.stringify(out); }
     if (!snap) return JSON.stringify(out);
-    var R = Math.max(40, Math.min(v.w, v.h) * 0.07), best = null, bestD = R;
+    var R = Math.max(48, Math.min(v.w, v.h) * 0.09), best = null, bestD = R;
     var list = collect(v);
     for (var i = 0; i < list.length; i++) {
       var r = list[i].r;
