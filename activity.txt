@@ -1,0 +1,1 @@
+    mResumedActivity: ActivityRecord{565583c u0 com.example.webtv/.WebActivity t5}
