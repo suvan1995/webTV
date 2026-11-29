@@ -688,7 +688,67 @@
     lastClick = { href: a ? a.href : '', t: Date.now() };
   }, true);
 
+  // ----- pointer helpers (Cursor mode). Positions are fractions of the viewport (0..1). -----
+  function clickableAt(x, y) {
+    var el = document.elementFromPoint(x, y), d = 0;
+    while (el && el !== document.body && el !== document.documentElement && d < 12) {
+      if (el.matches && el.matches(SEL)) return el;
+      try { if (getComputedStyle(el).cursor === 'pointer') return el; } catch (e) {}
+      el = el.parentElement; d++;
+    }
+    return null;
+  }
+  /** {click: over something clickable, sx/sy: where to snap to (fractions) or -1} */
+  function pointerProbe(fx, fy, snap) {
+    var v = vp(), x = fx * v.w, y = fy * v.h, out = { click: 0, sx: -1, sy: -1 };
+    var hit = clickableAt(x, y);
+    if (hit) { out.click = 1; return JSON.stringify(out); }
+    if (!snap) return JSON.stringify(out);
+    var R = Math.max(40, Math.min(v.w, v.h) * 0.07), best = null, bestD = R;
+    var list = collect(v);
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].r;
+      if (r.bottom < 0 || r.top > v.h || r.right < 0 || r.left > v.w) continue;
+      var dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom);
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < bestD && usable(list[i], v)) { bestD = dist; best = r; }
+    }
+    if (best) {
+      // Small targets: their centre. Big ones: the nearest point just inside the edge.
+      var tx = best.width < 260 ? (best.left + best.right) / 2 : Math.min(Math.max(x, best.left + 12), best.right - 12);
+      var ty = best.height < 160 ? (best.top + best.bottom) / 2 : Math.min(Math.max(y, best.top + 12), best.bottom - 12);
+      out.sx = tx / v.w; out.sy = ty / v.h; out.click = 1;
+    }
+    return JSON.stringify(out);
+  }
+  /** Scroll whatever is under the pointer (a box, or the page). 1 if something moved. */
+  function scrollAt(fx, fy, dir) {
+    var v = vp(), el = document.elementFromPoint(fx * v.w, fy * v.h);
+    var box = el ? scrollBox(el.firstElementChild || el, dir) || (function () {
+      var n = el, d = 0;
+      while (n && n !== document.body && d < 30) {
+        var cs = getComputedStyle(n), vert = dir === 'up' || dir === 'down';
+        var ov = vert ? cs.overflowY : cs.overflowX;
+        if (/(auto|scroll)/.test(ov) && (vert ? n.scrollHeight > n.clientHeight + 4 : n.scrollWidth > n.clientWidth + 4)) return n;
+        n = n.parentElement; d++;
+      }
+      return null;
+    })() : null;
+    var amt = dir === 'up' || dir === 'down' ? v.h * 0.12 : v.w * 0.12;
+    var dx = dir === 'right' ? amt : dir === 'left' ? -amt : 0, dy = dir === 'down' ? amt : dir === 'up' ? -amt : 0;
+    if (box) {
+      var t = box.scrollTop, l = box.scrollLeft;
+      box.scrollBy(dx, dy);
+      if (box.scrollTop !== t || box.scrollLeft !== l) return 1;
+    }
+    var bx = window.scrollX, by = window.scrollY;
+    window.scrollBy(dx, dy);
+    return window.scrollX !== bx || window.scrollY !== by ? 1 : 0;
+  }
+
   window.__tv = {
+    probe: pointerProbe,
+    scrollAt: scrollAt,
     lastClick: function () { return JSON.stringify({ href: lastClick.href, age: Date.now() - lastClick.t }); },
     nav: function (d) {
       wake();

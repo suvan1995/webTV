@@ -21,12 +21,14 @@ All builds are signed with `app/webtv-release.jks`, so a new APK installs over t
 - Arrow keys: jump to the nearest link/button in that direction (blue focus ring); scrolls when nothing is left
 - OK: select. On a text field it opens a large typing box (Search / Submit / Done)
 - Back: previous page; on the first page it opens the menu
-- Menu / Info / Settings / Yellow: open the menu. Red: reload
 - Play/Pause, Fast-forward, Rewind: control the video; Channel +/- or Page Up/Down: scroll
 - Fullscreen video: OK = play/pause, Left/Right = seek 10 s, Down (or Up) = move between the player's own buttons
   (quality, subtitles, next, exit fullscreen...) with OK to press them; Back returns to the video
 - Hold OK (about a second), anywhere: open the menu
-- Blue: Shields (ad blocker) options
+- MENU (or hold OK): app menu — Shields, websites, navigation, text size...
+- Play/Pause twice quickly: switch between jumping between buttons and the pointer
+- Pointer: hold an arrow to speed up, it snaps onto nearby buttons, push against an edge to scroll,
+  and it hides itself after a few seconds
 - Menu > Navigation: Smart focus (default) / Cursor / Native
 
 ## Menu extras
@@ -67,7 +69,7 @@ Peter Lowe's list, Brave's own lists, plus uBlock's cookie-notice list.
 - Brave-style privacy: fingerprinting protection (canvas / WebGL / audio noise per site and session, randomized
   CPU count), HTTPS upgrade with automatic fallback, tracking-redirect skipping ("debouncing"), AMP pages
   replaced by the publisher's page, Global Privacy Control signal; optional cross-site cookie blocking
-- Menu > Shields (or the Blue key): blocked counts, turn Shields down for one site, turn blocking off everywhere, hide cookie pop-ups on/off, update lists now
+- Menu > Shields : blocked counts, turn Shields down for one site, turn blocking off everywhere, hide cookie pop-ups on/off, update lists now
 - Lists are bundled in `app/src/main/assets/filters` and refresh themselves from the internet every 3 days
 
 Code: `app/src/main/java/com/example/webtv/adblock/` (engine + Android glue) and `app/src/main/assets/adblock.js` (page side).

@@ -14,6 +14,8 @@ import android.os.SystemClock
 import android.text.InputType
 import android.util.Log
 import android.view.KeyEvent
+import android.view.InputDevice
+import android.animation.ValueAnimator
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -115,6 +117,10 @@ class WebActivity : Activity() {
     private var cx = 0f
     private var cy = 0f
     private var cursorSize = 0
+    private var lastPlayPause = 0L
+    private var lastEdgeScroll = 0L
+    private var probePending = false
+    private val hideCursor = Runnable { cursor.animate().alpha(0f).setDuration(400).start() }
     private var lastNav = 0L
     private var textDialog: AlertDialog? = null
     @Volatile private var topUrl: String? = null
@@ -340,7 +346,7 @@ class WebActivity : Activity() {
         }
         root.addView(progress, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4).toInt()))
 
-        cursorSize = dp(26).toInt()
+        cursorSize = dp(36).toInt()
         cursor = CursorView(this).apply { isFocusable = false }
         root.addView(cursor, FrameLayout.LayoutParams(cursorSize, cursorSize))
         setContentView(root)
@@ -701,7 +707,19 @@ class WebActivity : Activity() {
             KeyEvent.KEYCODE_PROG_YELLOW -> { if (up) showMenu(); return true }
             KeyEvent.KEYCODE_PROG_RED -> { if (up) reloadPage(); return true }
             KeyEvent.KEYCODE_PROG_BLUE -> { if (up) showShields(); return true }
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (down && e.repeatCount == 0) mediaAction("toggle"); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                if (down && e.repeatCount == 0) {
+                    val now = SystemClock.uptimeMillis()
+                    mediaAction("toggle")
+                    if (now - lastPlayPause < 450 && customView == null) {
+                        // Pressed twice: undo the play/pause and switch between pointer and smart focus.
+                        lastPlayPause = 0L
+                        mediaAction("toggle")
+                        togglePointer()
+                    } else lastPlayPause = now
+                }
+                return true
+            }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) mediaAction("play"); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) mediaAction("pause"); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) mediaAction("ff"); return true }
@@ -769,7 +787,7 @@ class WebActivity : Activity() {
                         return true
                     }
                     if (dir != null) {
-                        if (down) { moveCursor(code, e.repeatCount); js("window.__tv&&__tv.wake()"); bumpVideoControls() }
+                        if (down) { moveCursor(code, e); js("window.__tv&&__tv.wake()"); bumpVideoControls() }
                         return true
                     }
                 }
@@ -804,11 +822,12 @@ class WebActivity : Activity() {
             CURSOR -> when (code) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (down) moveCursor(code, e.repeatCount)
+                    if (down) moveCursor(code, e)
+                    if (up) probePointer(snap = true)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                    if (up) sendTap(active, cx, cy)
+                    if (up) { showCursor(); sendTap(active, cx, cy) }
                     return true
                 }
             }
@@ -829,6 +848,7 @@ class WebActivity : Activity() {
                 cy = root.height * 0.85f
                 updateCursor()
                 cursor.visibility = View.VISIBLE
+                showCursor()
             }
             toast(getString(R.string.video_controls_hint))
             bumpVideoControls()
@@ -871,36 +891,125 @@ class WebActivity : Activity() {
         }, 50)
     }
 
-    private fun moveCursor(code: Int, repeat: Int) {
-        val step = dp(10) * (1f + min(repeat, 24) / 4f)
+    /** Pointer: starts slow for precision and speeds up the longer an arrow is held. */
+    private fun moveCursor(code: Int, e: KeyEvent) {
+        showCursor()
+        val held = (e.eventTime - e.downTime).coerceAtLeast(0L)
+        val step = if (e.repeatCount == 0) dp(14) else dp(8) + dp(44) * (min(held, 1200L) / 1200f)
         var dx = 0f
         var dy = 0f
-        when (code) {
-            KeyEvent.KEYCODE_DPAD_UP -> dy = -step
-            KeyEvent.KEYCODE_DPAD_DOWN -> dy = step
-            KeyEvent.KEYCODE_DPAD_LEFT -> dx = -step
-            KeyEvent.KEYCODE_DPAD_RIGHT -> dx = step
+        val dir = when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> { dy = -step; "up" }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { dy = step; "down" }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { dx = -step; "left" }
+            else -> { dx = step; "right" }
         }
         val w = root.width.toFloat()
         val h = root.height.toFloat()
-        cx = (cx + dx).coerceIn(0f, w)
-        cy = (cy + dy).coerceIn(0f, h)
-        val edge = dp(8)
-        val view = active
-        if (dy > 0 && cy >= h - edge) view.scrollBy(0, dy.toInt())
-        if (dy < 0 && cy <= edge) view.scrollBy(0, dy.toInt())
-        if (dx > 0 && cx >= w - edge) view.scrollBy(dx.toInt(), 0)
-        if (dx < 0 && cx <= edge) view.scrollBy(dx.toInt(), 0)
+        val nx = (cx + dx).coerceIn(0f, w - 1)
+        val ny = (cy + dy).coerceIn(0f, h - 1)
+        val atEdge = nx == cx && ny == cy || nx <= 0f || ny <= 0f || nx >= w - 1 || ny >= h - 1
+        cx = nx
+        cy = ny
         updateCursor()
+        hover()
+        // Pushing against an edge scrolls the box or page under the pointer.
+        if (atEdge && customView == null) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastEdgeScroll > 50) {
+                lastEdgeScroll = now
+                js("window.__tv&&__tv.scrollAt(${cx / w},${cy / h},'$dir')")
+            }
+        }
+        probePointer(snap = false)
+    }
+
+    private fun showCursor() {
+        if (mode != CURSOR && videoControls != 2) return
+        cursor.visibility = View.VISIBLE
+        cursor.animate().cancel()
+        cursor.alpha = 1f
+        root.removeCallbacks(hideCursor)
+        root.postDelayed(hideCursor, 5000)
+    }
+
+    /** Real mouse movement, so the site's hover menus and :hover styles react. */
+    private fun hover() {
+        val target: View = customView ?: active
+        try {
+            val t = SystemClock.uptimeMillis()
+            val props = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val coords = MotionEvent.PointerCoords().apply { x = cx; y = cy }
+            val ev = MotionEvent.obtain(t, t, MotionEvent.ACTION_HOVER_MOVE, 1, arrayOf(props), arrayOf(coords),
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+            target.dispatchGenericMotionEvent(ev)
+            ev.recycle()
+        } catch (t: Throwable) {}
+    }
+
+    /** Asks the page what's under the pointer: shows the "clickable" look and, on release, snaps onto it. */
+    private fun probePointer(snap: Boolean) {
+        if (customView != null || mode != CURSOR) return
+        if (!snap && probePending) return
+        probePending = true
+        val w = root.width.toFloat().coerceAtLeast(1f)
+        val h = root.height.toFloat().coerceAtLeast(1f)
+        val px = cx
+        val py = cy
+        active.postDelayed({
+            active.evaluateJavascript("window.__tv&&__tv.probe?__tv.probe(${px / w},${py / h},$snap):''") { r ->
+                probePending = false
+                val o = try { JSONObject(org.json.JSONTokener(r ?: "null").nextValue() as? String ?: return@evaluateJavascript) }
+                    catch (e: Exception) { return@evaluateJavascript }
+                cursor.clickable = o.optInt("click") == 1
+                cursor.invalidate()
+                val sx = o.optDouble("sx", -1.0)
+                val sy = o.optDouble("sy", -1.0)
+                if (snap && sx >= 0 && sy >= 0 && px == cx && py == cy) animateCursorTo((sx * w).toFloat(), (sy * h).toFloat())
+            }
+        }, if (snap) 0L else 90L)
+    }
+
+    private fun animateCursorTo(x: Float, y: Float) {
+        val sx = cx
+        val sy = cy
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 140
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                cx = sx + (x - sx) * f
+                cy = sy + (y - sy) * f
+                updateCursor()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { hover() }
+            })
+            start()
+        }
+    }
+
+    private fun togglePointer() {
+        mode = if (mode == CURSOR) SMART else CURSOR
+        Prefs.setSiteMode(this, Prefs.getUrl(this), mode)
+        applyMode()
+        if (mode == CURSOR) {
+            if (cx <= 0f && cy <= 0f) { cx = root.width / 2f; cy = root.height / 2f }
+            updateCursor()
+            showCursor()
+            probePointer(snap = true)
+        }
+        toast(if (mode == CURSOR) getString(R.string.pointer_on) else getString(R.string.pointer_off))
     }
 
     private fun updateCursor() {
-        cursor.translationX = cx - cursorSize / 2f
-        cursor.translationY = cy - cursorSize / 2f
+        // The arrow's tip is the hot spot.
+        cursor.translationX = cx - cursorSize * 0.12f
+        cursor.translationY = cy - cursorSize * 0.06f
     }
 
     private fun applyMode() {
         cursor.visibility = if (mode == CURSOR) View.VISIBLE else View.GONE
+        if (mode == CURSOR) showCursor() else root.removeCallbacks(hideCursor)
         active.requestFocus()
     }
 
@@ -1248,15 +1357,13 @@ class WebActivity : Activity() {
             .setMessage(
                 "Arrow keys: jump between links and buttons\n" +
                 "OK: select / open the typing box on a text field\n" +
-                "Back: previous page (menu on the first page)\n" +
-                "Menu / Info / Settings / Yellow: open this menu\n" +
-                "Blue: Shields (ad blocker) options\n" +
-                "Red: reload\n" +
-                "Play/Pause, Fast-forward, Rewind: control video\n" +
-                "Channel +/- or Page Up/Down: scroll\n" +
-                "Fullscreen video: OK = play/pause, Left/Right = 10 s seek,\n" +
-                "  Down = player buttons (quality, subtitles...), Back = return\n" +
-                "Hold OK: open this menu (anywhere, even during video)\n\n" +
+                "Back: close a pop-up, otherwise previous page (menu on the first page)\n" +
+                "MENU, or hold OK: open this menu (Shields, websites, settings)\n" +
+                "Play/Pause: play or pause the video\n" +
+                "Play/Pause twice quickly: switch between the pointer and jumping between buttons\n" +
+                "CH up/down: jump a screen up or down\n" +
+                "Pointer: hold an arrow to speed up; it snaps onto buttons; push against an edge to scroll\n" +
+                "Fullscreen video: OK = play/pause, Left/Right = 10 s, Down = player buttons\n\n" +
                 "You stay signed in to websites until you sign out on the site " +
                 "(or use \"Sign out of all websites\" in this menu).\n\n" +
                 "If a site doesn't respond well, change Navigation to Cursor from the menu (it's remembered per website). " +
@@ -1306,16 +1413,34 @@ class WebActivity : Activity() {
 }
 
 private class CursorView(context: Context) : View(context) {
+    /** True when the pointer is over a link/button: drawn with a blue glow. */
+    var clickable = false
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
         style = Paint.Style.STROKE
-        strokeWidth = 4f
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 3f
     }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#AA4F8CFF") }
+    private val path = android.graphics.Path()
 
     override fun onDraw(canvas: Canvas) {
-        val r = width / 2f
-        canvas.drawCircle(r, r, r - 4f, fill)
-        canvas.drawCircle(r, r, r - 4f, stroke)
+        val s = width.toFloat()
+        val tipX = s * 0.12f
+        val tipY = s * 0.06f
+        if (clickable) canvas.drawCircle(tipX, tipY, s * 0.26f, glow)
+        path.reset()
+        path.moveTo(tipX, tipY)
+        path.lineTo(tipX, tipY + s * 0.78f)
+        path.lineTo(tipX + s * 0.20f, tipY + s * 0.60f)
+        path.lineTo(tipX + s * 0.34f, tipY + s * 0.90f)
+        path.lineTo(tipX + s * 0.46f, tipY + s * 0.84f)
+        path.lineTo(tipX + s * 0.32f, tipY + s * 0.55f)
+        path.lineTo(tipX + s * 0.58f, tipY + s * 0.55f)
+        path.close()
+        fill.color = if (clickable) Color.parseColor("#DDE8FF") else Color.WHITE
+        canvas.drawPath(path, fill)
+        canvas.drawPath(path, stroke)
     }
 }
